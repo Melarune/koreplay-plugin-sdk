@@ -94,6 +94,12 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Hi-Res / 母带需要音源支持；实际音质以取链结果为准，未达档位时自动降级。",
+                            color = palette.tertiary,
+                            fontSize = MusicTokens.Tiny,
+                        )
+                        Spacer(Modifier.height(8.dp))
                         SettingsSwitchRow(
                             title = "锁屏与通知栏控制",
                             subtitle = "开启后显示常驻媒体通知，支持锁屏进度与暂停/切歌；关闭则仅应用内播放",
@@ -115,22 +121,13 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                 MusicSelectPill(platform.label, state.homePlatform == platform, { state.updateDefaultPlatform(platform) })
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Platform.entries.forEach { platform ->
-                            Text(
-                                "${platform.label} 取链顺序：${state.providerSummary(platform)}",
-                                color = palette.tertiary,
-                                fontSize = MusicTokens.Tiny,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                        }
                     }
                 }
 
                 item {
                     SettingsGroup("音源管理") {
                         Text(
-                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时所有已启用音源同时并行竞速，首个返回有效直链的音源立即播放。内置直连兜底可在下方「高级取链配置」整体关闭。导入的每个 LX 脚本都会追加为独立音源，可单独开关或移除。",
+                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时所有已启用音源同时并行竞速，首个返回有效直链的音源立即播放。导入的每个 LX 脚本都会追加为独立音源，可单独开关或移除。",
                             color = palette.secondary,
                             fontSize = MusicTokens.Footnote,
                             lineHeight = 17.sp,
@@ -214,7 +211,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                 item {
                     SettingsGroup("导入 LX 脚本") {
                         Text(
-                            "支持一次选择一个或多个洛雪音乐规范（LX）的 .js 脚本（单个最大 2MB），也支持从 URL 逐个导入；每个脚本都会作为独立音源追加到上方音源管理并默认启用，可单独开关或移除。脚本仅保存在本机，不提供在线编辑。",
+                            "支持洛雪音乐（LX）.js 脚本（单个 ≤2MB），可多选文件或按 URL 导入；每个脚本会作为独立音源加入上方音源管理，可单独开关或移除。",
                             color = palette.secondary,
                             fontSize = MusicTokens.Footnote,
                             lineHeight = 17.sp,
@@ -233,8 +230,6 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                 onClick = { scriptFilePicker.launch(Unit) },
                                 enabled = !state.lxImportBusy,
                             )
-                            Spacer(Modifier.width(10.dp))
-                            Text("支持 .js 脚本，可多选", color = palette.tertiary, fontSize = MusicTokens.Tiny)
                         }
                         Spacer(Modifier.height(12.dp))
                         MusicDivider()
@@ -263,7 +258,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                     SettingsGroup("高级取链配置") {
                         SettingsSwitchRow(
                             title = "启用内置直连兜底",
-                            subtitle = "HYW、vkeys、收集聚合、酷我官方、网易官方、咪咕官方；关闭后只使用上方已启用的音源（LX/API）取链",
+                            subtitle = "默认关闭。开启后并行加入 HYW、vkeys、收集聚合、酷我官方、网易官方、咪咕官方等内置直连接口；关闭时仅使用上方已启用的音源（LX/API）取链",
                             checked = state.directEnabled,
                             onCheckedChange = { state.updateDirectEnabled(it) },
                         )

@@ -47,13 +47,31 @@ internal class KuwoSource : MusicSource {
     }
 
     override suspend fun rankSongs(rank: Rank): List<Song> = withContext(Dispatchers.IO) {
-        val url = Http.url(RANK_MUSIC_URL, listOf(
-            "bangId" to rank.id,
-            "pn" to "1",
-            "rn" to "100",
-            "httpsStatus" to "1",
-        ))
-        parseRankSongs(Http.get(url, KUWO_HEADERS))
+        // 酷我榜单歌曲接口单页最多 30 首：rn>=50 会直接返回 {"code":-1} 导致首页榜单为空，
+        // 因此固定 rn=30 逐页拉取并去重。
+        val songs = ArrayList<Song>()
+        val seen = HashSet<String>()
+        var page = 1
+        while (page <= RANK_MAX_PAGES && songs.size < RANK_MAX_SONGS) {
+            val url = Http.url(RANK_MUSIC_URL, listOf(
+                "bangId" to rank.id,
+                "pn" to page.toString(),
+                "rn" to RANK_PAGE_SIZE.toString(),
+                "httpsStatus" to "1",
+            ))
+            val items = parseRankSongs(Http.get(url, KUWO_HEADERS))
+            if (items.isEmpty()) break
+            var added = 0
+            for (song in items) {
+                if (seen.add(song.id)) {
+                    songs.add(song)
+                    added++
+                }
+            }
+            if (added == 0 || items.size < RANK_PAGE_SIZE) break
+            page++
+        }
+        songs
     }
 
     override suspend fun playlistSongs(id: String): PlaylistDetail = withContext(Dispatchers.IO) {
@@ -117,6 +135,9 @@ internal class KuwoSource : MusicSource {
         private const val COVER_PREFIX = "https://img1.kuwo.cn/star/albumcover/"
         private const val PAGE_SIZE = 30
         private const val PLAYLIST_PAGE_SIZE = 100
+        private const val RANK_PAGE_SIZE = 30
+        private const val RANK_MAX_PAGES = 4
+        private const val RANK_MAX_SONGS = 100
         private const val MAX_PLAYLIST_SONGS = 300
         private const val MAX_PAGES = 4
         private val KUWO_HEADERS = mapOf("Referer" to "https://www.kuwo.cn/", "csrf" to "test")

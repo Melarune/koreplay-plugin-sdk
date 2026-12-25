@@ -1,0 +1,491 @@
+{
+  "code": "000000",
+  "info": "操作成功",
+  "data": {
+    "totalCount": 5,
+    "publishTime": "2026-10-30 16:58:33",
+    "songList": [
+      {
+        "resourceType": "2",
+        "contentId": "600902000007999884",
+        "songId": "1000096429",
+        "songName": "Counting Stars",
+        "mvId": "600906000000389675",
+        "mvCopyrightType": 1,
+        "ringToneId": "600902000007999882",
+        "ringCopyrightId": "6005660A1DN",
+        "haveShockRing": 1,
+        "showTags": [
+          "vip",
+          "isq",
+          "asq",
+          "av3a"
+        ],
+        "songPinyin": "CountingStars",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "4122374",
+            "asize": "4122374",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "10299602",
+            "asize": "10299602",
+            "iformat": "020010",
+            "aformat": "020010"
+          },
+          {
+            "resourceType": "E",
+            "formatType": "SQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "32107222",
+            "asize": "31716703",
+            "iformat": "011003",
+            "aformat": "011002"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "AV3A",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "tl-vip",
+              "vip"
+            ],
+            "isize": "26761978",
+            "asize": "26761978",
+            "iformat": "020041",
+            "aformat": "020041"
+          }
+        ],
+        "duration": 258,
+        "playNumDesc": "0",
+        "copyrightId": "6005660A1DN",
+        "copyrightType": 1,
+        "restrictType": 1,
+        "albumId": "1000237571",
+        "album": "Native (Deluxe Version)",
+        "albumPinyin": "Native",
+        "img1": "/data/oss/resource/00/27/cx/f2",
+        "img2": "/data/oss/resource/00/27/cx/f1",
+        "img3": "/data/oss/resource/00/27/cx/f0",
+        "downloadTags": [
+          "vip"
+        ],
+        "singerList": [
+          {
+            "id": "1000096254",
+            "name": "OneRepublic",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5k/uy/7e861fa9138342a6b0a7af6e1cbc3195.webp",
+            "nameSpelling": "OneRepublic"
+          }
+        ],
+        "ext": {
+          "disc": "Disc 1",
+          "loginListenFlag": "1"
+        },
+        "foreverListenFlag": "0",
+        "foreverListen": false,
+        "shockRingId": "600902000007999883",
+        "hasAssociatedRing": false,
+        "chorusStartTime": "149018",
+        "productAuthorizeUsage": "015|028|031|029|027",
+        "audioBook": "0",
+        "subResourceType": "",
+        "ugcAuthorList": [],
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/bq/a5b2140b94294d1d9fd4e238560b5540",
+        "mrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/bt/3aebae675a8a421184f5578da3a18b91"
+      },
+      {
+        "resourceType": "2",
+        "contentId": "600910000009770094",
+        "songId": "1001343863",
+        "songName": "Come And Get Your Love (电影《银河护卫队》插曲)",
+        "mvCopyrightType": 0,
+        "ringToneId": "600929000001001124",
+        "ringCopyrightId": "6005974DLKP",
+        "haveShockRing": 1,
+        "showTags": [
+          "vip",
+          "isq",
+          "asq"
+        ],
+        "songPinyin": "",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "3307105",
+            "asize": "3307105",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "8267444",
+            "asize": "8267444",
+            "iformat": "020010",
+            "aformat": "020010"
+          },
+          {
+            "resourceType": "E",
+            "formatType": "SQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "25993268",
+            "asize": "25584023",
+            "iformat": "011003",
+            "aformat": "011002"
+          }
+        ],
+        "duration": 206,
+        "playNumDesc": "0",
+        "copyrightId": "6005661KPP1",
+        "copyrightType": 1,
+        "restrictType": 1,
+        "albumId": "1136148638",
+        "album": "Guardians of the Galaxy: Awesome Mix Vol. 1(Original Motion Picture Soundtrack)",
+        "albumPinyin": "GuardiansoftheGalaxyAwesomeMixVolyi",
+        "img1": "/data/oss/resource/00/27/8h/nu",
+        "img2": "/data/oss/resource/00/27/8h/nt",
+        "img3": "/data/oss/resource/00/27/8h/ns",
+        "downloadTags": [
+          "vip"
+        ],
+        "singerList": [
+          {
+            "id": "1001087171",
+            "name": "Redbone",
+            "img": "https://d.musicapp.migu.cn/data/resource-service/file-down/00/33/9r/xd",
+            "nameSpelling": "Redbone"
+          }
+        ],
+        "ext": {
+          "disc": "Disc 1",
+          "loginListenFlag": "1"
+        },
+        "foreverListenFlag": "0",
+        "foreverListen": false,
+        "shockRingId": "600914000008969629",
+        "hasAssociatedRing": true,
+        "chorusStartTime": "47018",
+        "productAuthorizeUsage": "001|002|003|005|006|011|012|015|013|027|030|031|028|029|024|025|026",
+        "audioBook": "0",
+        "subResourceType": "",
+        "ugcAuthorList": [],
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/ib/5294261686ec4756a5e36d2b6051aa15",
+        "mrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/ia/f76d4628344e4c02ab879c10bd6348ac"
+      },
+      {
+        "resourceType": "2",
+        "contentId": "600919000009659768",
+        "songId": "1002128184",
+        "songName": "East Of Eden",
+        "mvCopyrightType": 0,
+        "ringToneId": "600919000009659766",
+        "ringCopyrightId": "6005665CE8J",
+        "haveShockRing": 1,
+        "showTags": [
+          "vip",
+          "isq",
+          "asq"
+        ],
+        "songPinyin": "EastOfEden",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "2980678",
+            "asize": "2980678",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "7451378",
+            "asize": "7451378",
+            "iformat": "020010",
+            "aformat": "020010"
+          },
+          {
+            "resourceType": "E",
+            "formatType": "SQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "23531003",
+            "asize": "23135601",
+            "iformat": "011003",
+            "aformat": "011002"
+          }
+        ],
+        "duration": 186,
+        "playNumDesc": "0",
+        "copyrightId": "6005665CE8J",
+        "copyrightType": 1,
+        "restrictType": 1,
+        "albumId": "1130140840",
+        "album": "Crown, Vol. 1 (Connar Franta Presents)",
+        "albumPinyin": "CrownVolyi",
+        "img1": "/data/oss/resource/00/27/8t/c2",
+        "img2": "/data/oss/resource/00/27/8t/c1",
+        "img3": "/data/oss/resource/00/27/8x/r2",
+        "downloadTags": [
+          "vip"
+        ],
+        "singerList": [
+          {
+            "id": "1002128003",
+            "name": "Zella Day",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/46/wg/ababe1c1d0a542119f1304b34460e86e.webp",
+            "nameSpelling": "ZellaDay"
+          }
+        ],
+        "ext": {
+          "disc": "Disc 1",
+          "loginListenFlag": "1"
+        },
+        "foreverListenFlag": "0",
+        "foreverListen": false,
+        "shockRingId": "600919000009659767",
+        "hasAssociatedRing": false,
+        "chorusStartTime": "63005",
+        "productAuthorizeUsage": "015|028|031|029|027",
+        "audioBook": "0",
+        "subResourceType": "",
+        "ugcAuthorList": [],
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/64/03/d57c6d2d8621432ab0f2b441b2446232",
+        "mrcUrl": "",
+        "isFirstRelease": "0"
+      },
+      {
+        "resourceType": "2",
+        "contentId": "600907000004965552",
+        "songId": "1002147731",
+        "songName": "少一点天份(电视剧《俏摩女抢头婚》片尾曲)",
+        "mvCopyrightType": 0,
+        "ringToneId": "600930000006813003",
+        "ringCopyrightId": "63480217242",
+        "haveShockRing": 1,
+        "showTags": [
+          "i24",
+          "a24"
+        ],
+        "songPinyin": "shaoyidiantianfendianshijuqiaomonqiangtouhunpianweiqu",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTagsNew": [],
+            "isize": "4399899",
+            "asize": "4399899",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "10993415",
+            "asize": "10993415",
+            "iformat": "020010",
+            "aformat": "020010"
+          },
+          {
+            "resourceType": "E",
+            "formatType": "SQ",
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "30676378",
+            "asize": "30357395",
+            "iformat": "011003",
+            "aformat": "011002"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "ZQ24",
+            "showTagsNew": [
+              "tl-vip"
+            ],
+            "isize": "54897848",
+            "asize": "54537941",
+            "iformat": "011006",
+            "aformat": "011005"
+          }
+        ],
+        "duration": 275,
+        "playNumDesc": "0",
+        "copyrightId": "63480215815",
+        "copyrightType": 1,
+        "restrictType": 0,
+        "albumId": "1142506780",
+        "album": "少一点天份",
+        "albumPinyin": "shaoyidiantianfen",
+        "img1": "/data/oss/resource/00/5k/wl/3b1c0ce7e25b4aeb959dcf6b68da8e29.webp",
+        "img2": "/data/oss/resource/00/5k/wl/a5199b4fc3a84ebca252ad376e35e94a.webp",
+        "img3": "/data/oss/resource/00/5k/wl/e919bcd4e82942739152cad0d077545c.webp",
+        "singerList": [
+          {
+            "id": "1001573805",
+            "name": "孙盛希",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5x/a0/7f35c7f8b5a040d29ab856008a1ead04.webp",
+            "nameSpelling": "sunshengxi"
+          }
+        ],
+        "ext": {
+          "disc": "Disc 1"
+        },
+        "foreverListenFlag": "0",
+        "foreverListen": false,
+        "shockRingId": "600907000004965551",
+        "hasAssociatedRing": false,
+        "chorusStartTime": "160000",
+        "productAuthorizeUsage": "001|002|004|005|006|007|008|011|012|015|013|018|019|028|026",
+        "audioBook": "0",
+        "ugcAuthorList": [],
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/2k/0f/l4",
+        "mrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/2k/0f/l5"
+      },
+      {
+        "resourceType": "2",
+        "contentId": "600929000005945314",
+        "songId": "1002584932",
+        "songName": "来自天堂的魔鬼",
+        "mvCopyrightType": 0,
+        "ringToneId": "600929000005945312",
+        "ringCopyrightId": "69085303816",
+        "haveShockRing": 1,
+        "showTags": [
+          "isq",
+          "asq"
+        ],
+        "songPinyin": "laizitiantangdemogui",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTagsNew": [],
+            "isize": "3929027",
+            "asize": "3929027",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "9822252",
+            "asize": "9822252",
+            "iformat": "020010",
+            "aformat": "020010"
+          },
+          {
+            "resourceType": "E",
+            "formatType": "SQ",
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "30427505",
+            "asize": "29938066",
+            "iformat": "011003",
+            "aformat": "011002"
+          }
+        ],
+        "duration": 245,
+        "playNumDesc": "0",
+        "copyrightId": "69085303816",
+        "copyrightType": 1,
+        "restrictType": 0,
+        "albumId": "1002580620",
+        "album": "新的心跳",
+        "albumPinyin": "xindexintiao",
+        "img1": "/data/oss/resource/00/5v/p1/7f93b919df774f38bf0044399d78a3ea.webp",
+        "img2": "/data/oss/resource/00/5v/p1/0c97d2a0561f4c16995fcacdec80d90b.webp",
+        "img3": "/data/oss/resource/00/5v/p1/ac0fbd429055419f99d27ddc879b21fb.webp",
+        "singerList": [
+          {
+            "id": "1000000747",
+            "name": "G.E.M.邓紫棋",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5d/de/a04dd679869845f696034e6f14dd66c7.webp"
+          }
+        ],
+        "ext": {
+          "disc": "Disc 1"
+        },
+        "foreverListenFlag": "0",
+        "foreverListen": false,
+        "shockRingId": "600929000005945313",
+        "hasAssociatedRing": true,
+        "chorusStartTime": "43017",
+        "productAuthorizeUsage": "001|002|003|004|005|006|007|008|009|010|011|012|014|015|013|016|017|018|019|020|021|022|023|027|030|031|028|029|024|025|026",
+        "audioBook": "0",
+        "subResourceType": "",
+        "ugcAuthorList": [],
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/62/pg/42b6619d515d4873be32d101be2fa7f0",
+        "mrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5j/9g/dc87306701d044f4be54eda6fe04dd5a",
+        "isFirstRelease": "0"
+      }
+    ]
+  }
+}

@@ -155,7 +155,7 @@ internal object LxPrelude {
   lx.EVENT_NAMES = { request: 'request', inited: 'inited', updateAlert: 'updateAlert' };
   lx.env = 'mobile';
   lx.currentScriptInfo = scriptInfo;
-  lx.quality = { 128: '128k', 320: '320k', flac: 'flac', flac32bit: 'flac32bit' };
+  lx.quality = { 128: '128k', 320: '320k', flac: 'flac', flac24bit: 'flac24bit', hires: 'hires', atmos: 'atmos', master: 'master', flac32bit: 'flac32bit' };
   lx.on = function (event, handler) { handlers[String(event)] = handler; return Promise.resolve(); };
   lx.send = function (event, data) {
     try { globalThis.__host_send(String(event), JSON.stringify(data === undefined ? null : data)); } catch (e) {}

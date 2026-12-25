@@ -1,0 +1,305 @@
+{
+  "code": "000000",
+  "data": {
+    "contents": [
+      {
+        "view": "ZJ-RANK-SPECIAL",
+        "style": "咪咕特色榜",
+        "contents": [
+          {
+            "view": "ZJ-Song-Scroll",
+            "rankId": "83048887",
+            "rankName": "全网热歌榜",
+            "imageUrl": "https://d.musicapp.migu.cn/data/oss/column/00/1w/yi/2981744541a345958d285c75e8fa907c.webp"
+          },
+          {
+            "view": "ZJ-Song-Scroll",
+            "rankId": "83049014",
+            "rankName": "抖音热歌榜",
+            "imageUrl": "https://d.musicapp.migu.cn/data/oss/column/00/1w/yi/6b3b5e0429954c19ad8d667e6eb9b681.webp"
+          },
+          {
+            "view": "ZJ-Song-Scroll",
+            "rankId": "83048867",
+            "rankName": "免费热歌榜",
+            "imageUrl": "https://d.musicapp.migu.cn/data/oss/column/00/1w/yi/b3ce6d0d06b743f397d6b6ed860d90d7.webp"
+          }
+        ]
+      },
+      {
+        "view": "ZJ-RANK-NORMAL",
+        "style": "咪咕尖叫榜",
+        "contents": [
+          {
+            "rankId": "83176390",
+            "rankName": "国风热歌榜",
+            "imageUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp",
+            "contents": [
+              {
+                "resType": "2",
+                "resId": "600931000000050320",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp",
+                "txt": "观山",
+                "txt2": "王翰鹏YAC",
+                "txt3": "国风说唱地带第二期",
+                "txt5": "999",
+                "vip": "",
+                "qualities": [
+                  "pq",
+                  "hq"
+                ],
+                "showTag": [],
+                "copyright": "1",
+                "copyrightId": "60023000037",
+                "songId": "1147401978",
+                "mvId": "",
+                "copyrightType": "1",
+                "songData": "{\"album\":\"国风说唱地带第二期\",\"albumId\":\"1147401959\",\"albumPinyin\":\"guofengshuochangdidaidierqi\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"1738085\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"1738085\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"4344896\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"4344896\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]}],\"chorusStartTime\":\"16095\",\"contentId\":\"600931000000050320\",\"copyrightId\":\"60023000037\",\"copyrightSource\":\"1\",\"copyrightType\":1,\"duration\":108,\"ext\":{\"disc\":\"Disc 1\"},\"firstReleaseEndDate\":\"2026-12-30\",\"firstReleaseStartDate\":\"2026-12-24\",\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/2b1a6e348a9e44599c2f15aa6328b407.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/6df10d4f376c4538be014ee61bfe27b1.webp\",\"isFirstRelease\":\"1\",\"mvCopyrightType\":0,\"playNumDesc\":\"8469\",\"productAuthorizeUsage\":\"\",\"resourceType\":\"2\",\"restrictType\":0,\"ringCopyrightId\":\"60023000037\",\"ringToneId\":\"600931000000050318\",\"shockRingId\":\"600931000000050319\",\"showLabels\":[{\"text\":\"首发7天\",\"type\":\"firstRelease\"}],\"showTags\":[\"hq\"],\"singerList\":[{\"id\":\"1142024564\",\"img\":\"\",\"name\":\"王翰鹏YAC\"}],\"songId\":\"1147401978\",\"songName\":\"观山\",\"songPinyin\":\"guanshan\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              },
+              {
+                "resType": "2",
+                "resId": "600931000000050284",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp",
+                "txt": "归鞘",
+                "txt2": "SIMBA辛巴",
+                "txt3": "国风说唱地带第二期",
+                "txt5": "999",
+                "vip": "",
+                "qualities": [
+                  "pq",
+                  "hq"
+                ],
+                "showTag": [],
+                "copyright": "1",
+                "copyrightId": "60023000042",
+                "songId": "1147401976",
+                "mvId": "",
+                "copyrightType": "1",
+                "songData": "{\"album\":\"国风说唱地带第二期\",\"albumId\":\"1147401959\",\"albumPinyin\":\"guofengshuochangdidaidierqi\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"1496503\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"1496503\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"3740944\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"3740944\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]}],\"chorusStartTime\":\"16005\",\"contentId\":\"600931000000050284\",\"copyrightId\":\"60023000042\",\"copyrightSource\":\"1\",\"copyrightType\":1,\"duration\":93,\"ext\":{\"disc\":\"Disc 1\"},\"firstReleaseEndDate\":\"2026-12-30\",\"firstReleaseStartDate\":\"2026-12-24\",\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/2b1a6e348a9e44599c2f15aa6328b407.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/6df10d4f376c4538be014ee61bfe27b1.webp\",\"isFirstRelease\":\"1\",\"mvCopyrightType\":0,\"playNumDesc\":\"4666\",\"productAuthorizeUsage\":\"\",\"resourceType\":\"2\",\"restrictType\":0,\"ringCopyrightId\":\"60023000042\",\"ringToneId\":\"600931000000050282\",\"shockRingId\":\"600931000000050283\",\"showLabels\":[{\"text\":\"首发7天\",\"type\":\"firstRelease\"}],\"showTags\":[\"hq\"],\"singerList\":[{\"id\":\"1142313757\",\"img\":\"\",\"name\":\"SIMBA辛巴\"}],\"songId\":\"1147401976\",\"songName\":\"归鞘\",\"songPinyin\":\"guiqiao\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              },
+              {
+                "resType": "2",
+                "resId": "600930000002838040",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/60/39/1729bf4f457d4b71bf83f5646172fbfc.webp",
+                "txt": "月亮桥",
+                "txt2": "周深",
+                "txt3": "月亮桥",
+                "txt5": "7",
+                "vip": "1",
+                "qualities": [
+                  "pq",
+                  "hq",
+                  "isq",
+                  "asq",
+                  "izq24",
+                  "azq24"
+                ],
+                "showTag": [
+                  "vip"
+                ],
+                "copyright": "1",
+                "copyrightId": "60004000678",
+                "songId": "1144068946",
+                "mvId": "",
+                "copyrightType": "1",
+                "songData": "{\"album\":\"月亮桥\",\"albumId\":\"1144068945\",\"albumPinyin\":\"yueliangqiao\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"4082836\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"4082836\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"020010\",\"asize\":\"10206774\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"10206774\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"31440666\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"31963259\",\"resourceType\":\"E\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"55839964\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"56454209\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"tl-vip\",\"vip\"]}],\"chorusStartTime\":\"179078\",\"contentId\":\"600930000002838040\",\"copyrightId\":\"60004000678\",\"copyrightSource\":\"1\",\"copyrightType\":1,\"downloadTags\":[\"vip\"],\"duration\":255,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/60/39/1729bf4f457d4b71bf83f5646172fbfc.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/60/39/3c4c066072554de4adef861127f5eeb9.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/60/39/5233517eee844c309d3f1f050ab349ac.webp\",\"mvCopyrightType\":0,\"playNumDesc\":\"194.3万\",\"productAuthorizeUsage\":\"\",\"resourceType\":\"2\",\"restrictType\":1,\"ringCopyrightId\":\"60004000678\",\"ringToneId\":\"600930000002838038\",\"shockRingId\":\"600930000002838039\",\"showLabels\":[],\"showTags\":[\"vip\",\"i24\",\"a24\"],\"singerList\":[{\"id\":\"1002043527\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/59/y5/0fd230a686b642eeb68265cabd71f87b.webp\",\"name\":\"周深\",\"nameSpelling\":\"zhoushen\"}],\"songId\":\"1144068946\",\"songName\":\"月亮桥\",\"songPinyin\":\"yueliangqiao\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+                "score": "69.75",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              }
+            ]
+          },
+          {
+            "rankId": "27553319",
+            "rankName": "新歌榜",
+            "imageUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp",
+            "contents": [
+              {
+                "resType": "2",
+                "resId": "600931000000050284",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp",
+                "txt": "归鞘",
+                "txt2": "SIMBA辛巴",
+                "txt3": "国风说唱地带第二期",
+                "txt5": "7",
+                "vip": "",
+                "qualities": [
+                  "pq",
+                  "hq"
+                ],
+                "showTag": [],
+                "copyright": "1",
+                "copyrightId": "60023000042",
+                "songId": "1147401976",
+                "mvId": "",
+                "copyrightType": "1",
+                "songData": "{\"album\":\"国风说唱地带第二期\",\"albumId\":\"1147401959\",\"albumPinyin\":\"guofengshuochangdidaidierqi\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"1496503\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"1496503\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"3740944\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"3740944\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]}],\"chorusStartTime\":\"16005\",\"contentId\":\"600931000000050284\",\"copyrightId\":\"60023000042\",\"copyrightSource\":\"1\",\"copyrightType\":1,\"duration\":93,\"ext\":{\"disc\":\"Disc 1\"},\"firstReleaseEndDate\":\"2026-12-30\",\"firstReleaseStartDate\":\"2026-12-24\",\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/e02aa329016e4d818499b7fc1de50d6b.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/2b1a6e348a9e44599c2f15aa6328b407.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/mm/6df10d4f376c4538be014ee61bfe27b1.webp\",\"isFirstRelease\":\"1\",\"mvCopyrightType\":0,\"playNumDesc\":\"8098\",\"productAuthorizeUsage\":\"\",\"resourceType\":\"2\",\"restrictType\":0,\"ringCopyrightId\":\"60023000042\",\"ringToneId\":\"600931000000050282\",\"shockRingId\":\"600931000000050283\",\"showLabels\":[{\"text\":\"首发7天\",\"type\":\"firstRelease\"}],\"showTags\":[\"hq\"],\"singerList\":[{\"id\":\"1142313757\",\"img\":\"\",\"name\":\"SIMBA辛巴\"}],\"songId\":\"1147401976\",\"songName\":\"归鞘\",\"songPinyin\":\"guiqiao\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              },
+              {
+                "resType": "2",
+                "resId": "600930000007970830",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/64/hl/16a8585870864ef4a9a813d8c61e7048.webp",
+                "txt": "我不难过",
+                "txt2": "李荣浩",
+                "txt3": "我不难过",
+                "txt5": "999",
+                "vip": "",
+                "qualities": [
+                  "pq",
+                  "hq",
+                  "isq",
+                  "asq",
+                  "izq24",
+                  "azq24"
+                ],
+                "showTag": [],
+                "copyright": "1",
+                "copyrightId": "6005754SDDA",
+                "songId": "1146347851",
+                "mvId": "",
+                "copyrightType": "1",
+                "songData": "{\"album\":\"我不难过\",\"albumId\":\"1146347845\",\"albumPinyin\":\"wobunanguo\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"4770797\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"4770797\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"11926676\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"11926676\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"36777887\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"37235255\",\"resourceType\":\"E\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"65351611\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"65853721\",\"resourceType\":\"2\",\"showTagsNew\":[\"tl-vip\"]}],\"chorusStartTime\":\"70087\",\"contentId\":\"600930000007970830\",\"copyrightId\":\"6005754SDDA\",\"copyrightSource\":\"1\",\"copyrightType\":1,\"duration\":298,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/64/hl/16a8585870864ef4a9a813d8c61e7048.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/64/hl/de933331b43941508d2ee6fc527bf78d.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/64/hl/14ff81ac1bbb41e2b43e66da55acc19b.webp\",\"isFirstRelease\":\"0\",\"mvCopyrightType\":0,\"playNumDesc\":\"25.5万\",\"productAuthorizeUsage\":\"001|002|003|004|005|006|009|010|011|012|013|023|027|030|031|028|029|026\",\"resourceType\":\"2\",\"restrictType\":0,\"ringCopyrightId\":\"6005754SDDA\",\"ringToneId\":\"600930000007970828\",\"shockRingId\":\"600930000007970829\",\"showLabels\":[],\"showTags\":[\"i24\",\"a24\"],\"singerList\":[{\"id\":\"1000001086\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5u/ge/d79c2b6fb8ca483fb1110e0023ebc8f9.webp\",\"name\":\"李荣浩\",\"nameSpelling\":\"lironghao\"}],\"songId\":\"1146347851\",\"songName\":\"我不难过\",\"songPinyin\":\"wobunanguo\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+                "score": "78.78",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              },
+              {
+                "resType": "2",
+                "resId": "600930000008780448",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/65/2l/7998181a24684bffb27f6b835e2ff86b.webp",
+                "txt": "雾",
+                "txt2": "王菲",
+                "txt3": "是名王菲",
+                "txt5": "0",
+                "vip": "",
+                "qualities": [
+                  "pq",
+                  "hq",
+                  "isq",
+                  "asq",
+                  "izq24",
+                  "azq24"
+                ],
+                "showTag": [],
+                "copyright": "1",
+                "copyrightId": "69098500004",
+                "songId": "1146717367",
+                "mvId": "",
+                "copyrightType": "1",
+                "songData": "{\"album\":\"是名王菲\",\"albumId\":\"1146717365\",\"albumPinyin\":\"shimingwangfei\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"4038532\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"4038532\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"10096015\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"10096015\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"27508521\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"34398839\",\"resourceType\":\"E\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"63649967\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"82845879\",\"resourceType\":\"2\",\"showTagsNew\":[\"tl-vip\"]}],\"chorusStartTime\":\"56078\",\"contentId\":\"600930000008780448\",\"copyrightId\":\"69098500004\",\"copyrightSource\":\"1\",\"copyrightType\":1,\"duration\":252,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/2l/7998181a24684bffb27f6b835e2ff86b.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/2l/10e61d91d9f24250ac2e04beec53c51f.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/2l/bb6cd9dfb2b24e8f8e3144085579b2bc.webp\",\"isFirstRelease\":\"0\",\"mvCopyrightType\":0,\"playNumDesc\":\"30.8万\",\"productAuthorizeUsage\":\"\",\"resourceType\":\"2\",\"restrictType\":0,\"ringCopyrightId\":\"69098500004\",\"ringToneId\":\"600930000008780446\",\"shockRingId\":\"600930000008780447\",\"showLabels\":[],\"showTags\":[\"i24\",\"a24\"],\"singerList\":[{\"id\":\"208\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/65/2p/891606f14b79408dbd32d5679a8f0e9e.webp\",\"name\":\"王菲\",\"nameSpelling\":\"wangfei\"}],\"songId\":\"1146717367\",\"songName\":\"雾\",\"songPinyin\":\"wu\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+                "score": "78.63",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              }
+            ]
+          },
+          {
+            "rankId": "27186466",
+            "rankName": "热歌榜",
+            "imageUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/4t/9y/a64e69c4d8c54f59b580b1a25ae5ceb3.webp",
+            "contents": [
+              {
+                "resType": "2",
+                "resId": "600902000006889366",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/4t/9y/a64e69c4d8c54f59b580b1a25ae5ceb3.webp",
+                "txt": "晴天",
+                "txt2": "周杰伦",
+                "txt3": "叶惠美",
+                "txt5": "1",
+                "vip": "1",
+                "qualities": [
+                  "pq",
+                  "hq",
+                  "isq",
+                  "asq",
+                  "iz3d",
+                  "az3d"
+                ],
+                "showTag": [
+                  "vip"
+                ],
+                "copyright": "1",
+                "copyrightId": "60054701923",
+                "songId": "3790007",
+                "mvId": "600906000000389695",
+                "copyrightType": "1",
+                "mvCopyright": "01",
+                "songData": "{\"actionImgUrl\":\"https://d.musicapp.migu.cn/data/oss/column/00/1v/ld/or\",\"album\":\"叶惠美\",\"albumId\":\"8592\",\"albumPinyin\":\"yehuimei\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"4317311\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"4317311\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"020010\",\"asize\":\"10792962\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"10792962\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"31529675\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"31931278\",\"resourceType\":\"E\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"020024\",\"asize\":\"71380604\",\"formatType\":\"Z3D\",\"iformat\":\"020025\",\"isize\":\"11603556\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]}],\"chorusStartTime\":\"84099\",\"contentId\":\"600902000006889366\",\"copyrightId\":\"60054701923\",\"copyrightType\":1,\"downloadTags\":[\"pay\",\"vip\"],\"duration\":270,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":true,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/4t/9y/a64e69c4d8c54f59b580b1a25ae5ceb3.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/4t/9y/b604231d05474ddfb7a48a094cb63e37.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/4t/9y/679feb591df148ddbc1e98110cd108de.webp\",\"mvCopyrightType\":1,\"mvId\":\"600906000000389695\",\"playNumDesc\":\"7.1亿\",\"productAuthorizeUsage\":\"001|002|003|004|005|006|007|008|009|010|011|012|014|015|013|016|017|018|019|020|021|022|023|027|030|031|028|029|024|025|026\",\"resourceType\":\"2\",\"restrictType\":1,\"ringCopyrightId\":\"60054701923\",\"ringToneId\":\"600902000006889364\",\"shockRingId\":\"600902000006889365\",\"showLabels\":[],\"showTags\":[\"vip\",\"isq\",\"asq\",\"i3d\",\"a3d\"],\"singerList\":[{\"id\":\"112\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5l/4k/180c79991fbb4dfb8e664adc2befc0b4.webp\",\"name\":\"周杰伦\",\"nameSpelling\":\"zhoujielun\"}],\"songId\":\"3790007\",\"songName\":\"晴天\",\"songPinyin\":\"qingtian\"}",
+                "audioType": "0"
+              },
+              {
+                "resType": "2",
+                "resId": "600902000006889010",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/4t/ai/debd0fe1ba304d0ebbe25761ba4c06e8.webp",
+                "txt": "稻香",
+                "txt2": "周杰伦",
+                "txt3": "魔杰座",
+                "txt5": "6",
+                "vip": "1",
+                "qualities": [
+                  "pq",
+                  "hq",
+                  "isq",
+                  "asq",
+                  "izq24",
+                  "azq24",
+                  "iz3d",
+                  "az3d"
+                ],
+                "showTag": [
+                  "vip"
+                ],
+                "copyright": "1",
+                "copyrightId": "60054702010",
+                "songId": "697066",
+                "mvId": "600906000000389817",
+                "copyrightType": "1",
+                "mvCopyright": "01",
+                "songData": "{\"actionImgUrl\":\"https://d.musicapp.migu.cn/data/oss/column/00/1v/lc/9y\",\"album\":\"魔杰座\",\"albumId\":\"25578\",\"albumPinyin\":\"mojiezuo\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"3577106\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"3577106\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"020010\",\"asize\":\"8942448\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"8942448\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"26134975\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"26351610\",\"resourceType\":\"E\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"48970886\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"49375527\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"tl-vip\",\"vip\"]},{\"aformat\":\"020024\",\"asize\":\"64354568\",\"formatType\":\"Z3D\",\"iformat\":\"020025\",\"isize\":\"26872310\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]}],\"chorusStartTime\":\"54037\",\"contentId\":\"600902000006889010\",\"copyrightId\":\"60054702010\",\"copyrightType\":1,\"downloadTags\":[\"pay\",\"vip\"],\"duration\":223,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":true,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/4t/ai/debd0fe1ba304d0ebbe25761ba4c06e8.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/4t/ai/3ed1feca16064747b2040792758834a0.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/4t/ai/310dd6f65b6a4d9d97ed5e5123fb6f52.webp\",\"mvCopyrightType\":1,\"mvId\":\"600906000000389817\",\"playNumDesc\":\"5.0亿\",\"productAuthorizeUsage\":\"001|002|003|004|005|006|007|008|009|010|011|012|014|015|013|016|017|018|019|020|021|022|023|027|030|031|028|029|024|025|026\",\"resourceType\":\"2\",\"restrictType\":1,\"ringCopyrightId\":\"60054702010\",\"ringToneId\":\"600902000006889008\",\"shockRingId\":\"600902000006889009\",\"showLabels\":[],\"showTags\":[\"vip\",\"i24\",\"a24\",\"i3d\",\"a3d\"],\"singerList\":[{\"id\":\"112\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5l/4k/180c79991fbb4dfb8e664adc2befc0b4.webp\",\"name\":\"周杰伦\",\"nameSpelling\":\"zhoujielun\"}],\"songId\":\"697066\",\"songName\":\"稻香\",\"songPinyin\":\"daoxiang\",\"ugcAuthorList\":[]}",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              },
+              {
+                "resType": "2",
+                "resId": "600902000006889258",
+                "img": "https://d.musicapp.migu.cn/data/oss/resource/00/41/zg/52fc0237665241878a0159c7e4a39234.webp",
+                "txt": "发如雪",
+                "txt2": "周杰伦",
+                "txt3": "十一月的萧邦",
+                "txt5": "-2",
+                "vip": "1",
+                "qualities": [
+                  "pq",
+                  "hq",
+                  "isq",
+                  "asq",
+                  "izq24",
+                  "azq24"
+                ],
+                "showTag": [
+                  "vip"
+                ],
+                "copyright": "1",
+                "copyrightId": "60054701949",
+                "songId": "4349",
+                "mvId": "600906000000389853",
+                "copyrightType": "1",
+                "mvCopyright": "01",
+                "songData": "{\"album\":\"十一月的萧邦\",\"albumId\":\"8591\",\"albumPinyin\":\"shiyiyuedexiaobang\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"4789606\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"4789606\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"020010\",\"asize\":\"11973697\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"11973697\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"36415925\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"36765314\",\"resourceType\":\"E\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"67128139\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"67734872\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"tl-vip\",\"vip\"]}],\"chorusStartTime\":\"169018\",\"contentId\":\"600902000006889258\",\"copyrightId\":\"60054701949\",\"copyrightType\":1,\"downloadTags\":[\"pay\",\"vip\"],\"duration\":299,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":true,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/41/zg/52fc0237665241878a0159c7e4a39234.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/41/zg/197dd2ae7e2e48c3a012e389640a2b4c.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/41/zg/7229b245087945118a81d7fd9006acaf.webp\",\"mvCopyrightType\":1,\"mvId\":\"600906000000389853\",\"playNumDesc\":\"2.5亿\",\"productAuthorizeUsage\":\"001|002|003|004|005|006|007|008|009|010|011|012|014|015|013|016|017|018|019|020|021|022|023|027|030|031|028|029|024|025|026\",\"resourceType\":\"2\",\"restrictType\":1,\"ringCopyrightId\":\"60054701949\",\"ringToneId\":\"600902000006889256\",\"shockRingId\":\"600902000006889257\",\"showLabels\":[],\"showTags\":[\"vip\",\"i24\",\"a24\"],\"singerList\":[{\"id\":\"112\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5l/4k/180c79991fbb4dfb8e664adc2befc0b4.webp\",\"name\":\"周杰伦\",\"nameSpelling\":\"zhoujielun\"}],\"songId\":\"4349\",\"songName\":\"发如雪\",\"songPinyin\":\"faruxue\",\"ugcAuthorList\":[]}",
+                "ugcAuthorList": [],
+                "audioType": "0"
+              }
+            ]
+          }
+        ],
+        "desc": "每小时更新"
+      }
+    ]
+  }
+}

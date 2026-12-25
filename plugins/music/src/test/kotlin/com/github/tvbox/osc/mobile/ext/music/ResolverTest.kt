@@ -9,6 +9,7 @@ import com.github.tvbox.osc.mobile.ext.music.model.UrlSourceKind
 import com.github.tvbox.osc.mobile.ext.music.resolver.CyapiProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.HywProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.KuwoMobiProvider
+import com.github.tvbox.osc.mobile.ext.music.resolver.LxProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.LxUrlFetcher
 import com.github.tvbox.osc.mobile.ext.music.resolver.MiguOfficialProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.NeteaseOfficialProvider
@@ -93,7 +94,10 @@ class ResolverTest {
 
     @Test
     fun qualityNormalization() {
-        assertEquals("flac", normalizeQualityKey("flac24bit", Quality.STANDARD))
+        assertEquals("hires", normalizeQualityKey("flac24bit", Quality.STANDARD))
+        assertEquals("hires", normalizeQualityKey("hires", Quality.STANDARD))
+        assertEquals("master", normalizeQualityKey("master", Quality.STANDARD))
+        assertEquals("master", normalizeQualityKey("jymaster", Quality.STANDARD))
         assertEquals("flac", normalizeQualityKey("lossless", Quality.STANDARD))
         assertEquals("320k", normalizeQualityKey("exhigh", Quality.STANDARD))
         assertEquals("128k", normalizeQualityKey("standard", Quality.HIGH))
@@ -105,6 +109,8 @@ class ResolverTest {
         assertEquals("320k", qualityFromAudioUrl("https://car-er.kuwo.cn/x/trackmedia/M800003hHrGg3UTast.mp3", Quality.STANDARD))
         assertEquals("128k", qualityFromAudioUrl("https://car-er.kuwo.cn/x/trackmedia/M500003hHrGg3UTast.mp3", Quality.HIGH))
         assertEquals("flac", qualityFromAudioUrl("https://car-er.kuwo.cn/x/trackmedia/F000003hHrGg3UTast_1.flac", Quality.HIGH))
+        assertEquals("hires", qualityFromAudioUrl("https://cdn.example/x/track_hires.flac", Quality.HIGH))
+        assertEquals("master", qualityFromAudioUrl("https://cdn.example/x/track_jymaster.flac", Quality.HIGH))
         assertEquals(
             "128k",
             qualityFromAudioUrl("https://freetyst.nf.migu.cn/public/x/MP3_128_16_Stero/6005751R9TE172410.mp3?channelid=02", Quality.HIGH),
@@ -144,17 +150,25 @@ class ResolverTest {
 
     @Test
     fun providerOrderMatchesDocumentedFallback() {
-        // 默认四个内置音源全部启用，但未注入 LX 运行时：只剩松间听雨（API）与内置直连兜底
         val resolver = UrlResolver({ ResolverConfig() })
-        assertEquals(listOf("松间听雨", "HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ))
-        assertEquals(listOf("松间听雨", "酷我官方", "HYW公益"), resolver.providerNames(Platform.KUWO))
-        assertEquals(listOf("松间听雨", "网易官方"), resolver.providerNames(Platform.NETEASE))
-        assertEquals(listOf("松间听雨", "HYW公益"), resolver.providerNames(Platform.KUGOU))
-        assertEquals(listOf("松间听雨", "咪咕官方"), resolver.providerNames(Platform.MIGU))
-        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.NETEASE, ResolverConfig(wyOfficial = false)))
+        // 默认关闭内置直连兜底：只使用已启用音源（未注入 LX 运行时，仅剩松间听雨）
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.QQ))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUWO))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.NETEASE))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUGOU))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.MIGU))
+
+        // 显式开启直连兜底：启用的音源在前，直连兜底在后
+        val directOn = ResolverConfig(directEnabled = true)
+        assertEquals(listOf("松间听雨", "HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ, directOn))
+        assertEquals(listOf("松间听雨", "酷我官方", "HYW公益"), resolver.providerNames(Platform.KUWO, directOn))
+        assertEquals(listOf("松间听雨", "网易官方"), resolver.providerNames(Platform.NETEASE, directOn))
+        assertEquals(listOf("松间听雨", "HYW公益"), resolver.providerNames(Platform.KUGOU, directOn))
+        assertEquals(listOf("松间听雨", "咪咕官方"), resolver.providerNames(Platform.MIGU, directOn))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.NETEASE, directOn.copy(wyOfficial = false)))
 
         // 全部音源关闭时仅剩内置直连兜底
-        val legacyOnly = ResolverConfig(enabledSources = emptySet())
+        val legacyOnly = ResolverConfig(enabledSources = emptySet(), directEnabled = true)
         assertEquals(listOf("HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ, legacyOnly))
         assertEquals(listOf("酷我官方", "HYW公益"), resolver.providerNames(Platform.KUWO, legacyOnly))
         assertEquals(listOf("网易官方"), resolver.providerNames(Platform.NETEASE, legacyOnly))
@@ -163,16 +177,20 @@ class ResolverTest {
     }
 
     @Test
-    fun directFallbackCanBeDisabledAsAWhole() {
+    fun directFallbackIsDisabledByDefaultAndCanBeToggled() {
         val resolver = UrlResolver({ ResolverConfig() })
-        val noDirect = ResolverConfig(directEnabled = false)
-        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.QQ, noDirect))
-        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUWO, noDirect))
-        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.NETEASE, noDirect))
-        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUGOU, noDirect))
-        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.MIGU, noDirect))
+        val defaults = ResolverConfig()
+        assertFalse("内置直连兜底默认关闭", defaults.directEnabled)
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.QQ, defaults))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUWO, defaults))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.NETEASE, defaults))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUGOU, defaults))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.MIGU, defaults))
         // 音源全部关闭且关闭直连兜底时没有可用音源
         assertTrue(resolver.providerNames(Platform.QQ, ResolverConfig(enabledSources = emptySet(), directEnabled = false)).isEmpty())
+        // 显式开启后恢复直连兜底
+        val directOn = ResolverConfig(directEnabled = true)
+        assertEquals(listOf("松间听雨", "HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ, directOn))
     }
 
     @Test
@@ -191,6 +209,7 @@ class ResolverTest {
         val allOn = ResolverConfig(
             enabledSources = BuiltinUrlSources.defaultEnabledIds + importedA.id + importedB.id,
             sources = sources,
+            directEnabled = true,
         )
 
         val qq = resolver.providerNames(Platform.QQ, allOn)
@@ -207,6 +226,7 @@ class ResolverTest {
         val partial = ResolverConfig(
             enabledSources = setOf(BuiltinUrlSources.CHANGQING, BuiltinUrlSources.YUXI, importedB.id),
             sources = sources,
+            directEnabled = true,
         )
         val partialQq = resolver.providerNames(Platform.QQ, partial)
         assertEquals(listOf("淡月疏星", "雾隐青山", "第二个脚本", "HYW公益", "vkeys", "收集聚合"), partialQq)
@@ -214,6 +234,25 @@ class ResolverTest {
         assertFalse(partialQq.contains("星河入梦"))
         assertFalse(partialQq.contains("自定义脚本"))
         assertFalse(resolver.providerNames(Platform.NETEASE, partial).contains("松间听雨"))
+    }
+
+    @Test
+    fun lxProviderMapsHiResToFlac24BitAndKeepsMaster() = runBlocking {
+        val captured = ArrayList<String>()
+        val provider = LxProvider("自定义脚本", Platform.QQ, LxUrlFetcher { _, _, quality ->
+            captured.add(quality)
+            "https://lx.example/a.mp3"
+        })
+        val song = Song(Platform.QQ, "x", "测试", "歌手")
+        val hires = provider.resolve(song, Quality.HIRES)
+        assertEquals("flac24bit", captured.last())
+        assertEquals("hires", hires?.quality)
+        val master = provider.resolve(song, Quality.MASTER)
+        assertEquals("master", captured.last())
+        assertEquals("master", master?.quality)
+        val lossless = provider.resolve(song, Quality.LOSSLESS)
+        assertEquals("flac", captured.last())
+        assertEquals("flac", lossless?.quality)
     }
 
     @Test

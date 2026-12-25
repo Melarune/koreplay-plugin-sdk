@@ -17,10 +17,16 @@ enum class Platform(val key: String, val label: String, val lxCode: String) {
 enum class Quality(val key: String, val label: String) {
     STANDARD("128k", "标准 128k"),
     HIGH("320k", "高品质 320k"),
-    LOSSLESS("flac", "无损 FLAC");
+    LOSSLESS("flac", "无损 FLAC"),
+    HIRES("hires", "Hi-Res"),
+    MASTER("master", "母带");
 
     companion object {
-        fun of(key: String?): Quality = entries.firstOrNull { it.key == key } ?: HIGH
+        fun of(key: String?): Quality = when (key) {
+            "flac24bit", "flac32bit", "hi-res" -> HIRES
+            "jymaster", "atmos" -> MASTER
+            else -> entries.firstOrNull { it.key == key } ?: HIGH
+        }
     }
 }
 

@@ -101,6 +101,28 @@ internal class MusicPlayer(
     var lyricsLoading by mutableStateOf(false)
         private set
 
+    /** 定时关闭：到点时间戳（毫秒，0 表示未计时） / 剩余分钟文案 / 是否播完本首后停止。 */
+    var sleepUntil by mutableStateOf(0L)
+        private set
+    var sleepMinutes by mutableStateOf(0)
+        private set
+    var sleepAfterTrack by mutableStateOf(false)
+        private set
+    /** 定时关闭触发后待界面提示的文案（消费后清空）。 */
+    var sleepNotice by mutableStateOf<String?>(null)
+        private set
+
+    val sleepActive: Boolean get() = sleepAfterTrack || sleepUntil > 0L
+    val sleepLabel: String
+        get() = when {
+            sleepAfterTrack -> "本首后"
+            sleepUntil > 0L -> {
+                val remaining = ((sleepUntil - System.currentTimeMillis() + 59_999L) / 60_000L).coerceAtLeast(1L)
+                "${remaining}分"
+            }
+            else -> "定时"
+        }
+
     val isPlaying: Boolean get() = status == PlayerStatus.PLAYING
     val isPreparing: Boolean get() = status == PlayerStatus.RESOLVING || status == PlayerStatus.PREPARING
 
@@ -119,6 +141,7 @@ internal class MusicPlayer(
     private var resumeOnFocusGain = false
     private var receiverRegistered = false
     private var released = false
+    private var sleepRunnable: Runnable? = null
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -251,6 +274,63 @@ internal class MusicPlayer(
     /** 当前曲目重新取链（例如切换音质后）。 */
     fun reloadCurrent() {
         if (index in queue.indices) loadAndPlay(index)
+    }
+
+    // ---------------------------------------------------------------- 定时关闭
+
+    /** 设置 N 分钟后停止播放；minutes <= 0 等价于关闭定时。 */
+    fun startSleepCountdown(minutes: Int) {
+        if (minutes <= 0) {
+            cancelSleep()
+            return
+        }
+        cancelSleepTimer()
+        sleepAfterTrack = false
+        sleepMinutes = minutes
+        sleepUntil = System.currentTimeMillis() + minutes * 60_000L
+        val countdown = Runnable {
+            if (released) return@Runnable
+            sleepRunnable = null
+            sleepUntil = 0L
+            sleepMinutes = 0
+            sleepAfterTrack = false
+            onSleepTriggered()
+        }
+        sleepRunnable = countdown
+        mainHandler.postDelayed(countdown, minutes * 60_000L)
+    }
+
+    /** 本首播完后停止播放，不再自动切下一首。 */
+    fun startSleepAfterTrack() {
+        cancelSleepTimer()
+        sleepUntil = 0L
+        sleepMinutes = 0
+        sleepAfterTrack = true
+    }
+
+    fun cancelSleep() {
+        cancelSleepTimer()
+        sleepUntil = 0L
+        sleepMinutes = 0
+        sleepAfterTrack = false
+    }
+
+    fun consumeSleepNotice() {
+        sleepNotice = null
+    }
+
+    private fun cancelSleepTimer() {
+        sleepRunnable?.let { mainHandler.removeCallbacks(it) }
+        sleepRunnable = null
+    }
+
+    private fun onSleepTriggered() {
+        when (status) {
+            PlayerStatus.PLAYING -> pauseInternal(fromFocus = false)
+            PlayerStatus.PAUSED -> Unit
+            else -> stop()
+        }
+        sleepNotice = "定时关闭：已停止播放"
     }
 
     fun stop() {
@@ -536,6 +616,14 @@ internal class MusicPlayer(
 
     private fun onCompleted() {
         positionMs = if (durationMs > 0L) durationMs else positionMs
+        if (sleepAfterTrack) {
+            sleepAfterTrack = false
+            sleepUntil = 0L
+            sleepMinutes = 0
+            finishQueue()
+            sleepNotice = "定时关闭：已停止播放"
+            return
+        }
         when (playMode) {
             PlayMode.REPEAT_ONE -> {
                 val mp = mediaPlayer

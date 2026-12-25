@@ -1,0 +1,96 @@
+{
+  "code": "000000",
+  "info": "",
+  "resource": [
+    {
+      "resourceType": "2021",
+      "title": "好听到单曲循环的流行歌",
+      "musicListId": "168259541",
+      "publishTime": "20261030165833",
+      "summary": "全是流行歌曲，如果你找不到那首歌的名字，你可以来这找一找\n",
+      "imgItem": {
+        "img": "https://d.musicapp.migu.cn/data/oss/service66/00/2a/kj/ta_m.webp",
+        "imgOri": "",
+        "webpImg": ""
+      },
+      "originalImgUrl": "https://d.musicapp.migu.cn/data/oss/service66/00/2a/kj/ta",
+      "ownerId": "b9f448ed-cbfe-47d4-b01e-4bab1ff6b1a6",
+      "ownerName": "何藕",
+      "musicNum": 73,
+      "opNumItem": {
+        "playNum": 14849739,
+        "playNumDesc": "1485.0万",
+        "keepNum": 75067,
+        "keepNumDesc": "7.5万",
+        "commentNum": 53,
+        "commentNumDesc": "53",
+        "shareNum": 1786,
+        "shareNumDesc": "1786",
+        "orderNumByWeek": 0,
+        "orderNumByWeekDesc": "0",
+        "orderNumByTotal": 0,
+        "orderNumByTotalDesc": "0",
+        "thumbNum": 0,
+        "thumbNumDesc": "0",
+        "followNum": 0,
+        "followNumDesc": "0",
+        "subscribeNum": 0,
+        "subscribeNumDesc": "0",
+        "livePlayNum": 14849739,
+        "livePlayNumDesc": "1485.0万",
+        "popularNum": 0,
+        "popularNumDesc": "0",
+        "bookingNum": 0,
+        "bookingNumDesc": "0",
+        "settingNum": 65234,
+        "settingNumDesc": "6.5万",
+        "callNum": 0,
+        "callNumDesc": "0",
+        "callingPlayNum": 0,
+        "callingPlayNumDesc": "0",
+        "callingPlayDuration": 0,
+        "callingPlayDurationDesc": "0",
+        "calledPlayDuration": 0,
+        "calledPlayDurationDesc": "0",
+        "ringtoneAppPlayNum": 0,
+        "ringtoneAppPlayNumDesc": "0",
+        "ringtoneAppSettingNum": 0,
+        "ringtoneAppSettingNumDesc": "0",
+        "callingPlayDefaultNum": 0,
+        "callingPlayDefaultNumDesc": "0",
+        "playDefaultNum": 0,
+        "playDefaultDesc": "0",
+        "rewardUserNum": 0,
+        "rewardUserNumDesc": "0",
+        "rewardTotalNum": 0,
+        "rewardTotalNumDesc": "0",
+        "aiSongTotalNum": 0,
+        "aiSongTotalNumDesc": "0"
+      },
+      "havePrivatePic": "01",
+      "tags": [
+        {
+          "tagId": "1000001672",
+          "tagName": "流行"
+        },
+        {
+          "tagId": "1000587694",
+          "tagName": "散步"
+        },
+        {
+          "tagId": "1000587710",
+          "tagName": "治愈"
+        }
+      ],
+      "type": "0",
+      "ownerPic": "https://pl.nf.migu.cn/group1/M00/00/11/CrUBImEUGnKISeyBAAD715KPqWgAAAG2AFUYo4AAPvv02.jpeg",
+      "status": 1,
+      "userIdentityInfoItems": [],
+      "channel": "11",
+      "officialConfig": {
+        "immersive": false
+      },
+      "createTime": "2020-03-15 18:37:56"
+    }
+  ]
+}

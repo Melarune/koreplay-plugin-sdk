@@ -29,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class MusicSection(val label: String) {
@@ -37,6 +38,48 @@ internal enum class MusicSection(val label: String) {
 
 internal enum class SearchKind(val label: String) {
     SONGS("歌曲"), PLAYLISTS("歌单")
+}
+
+internal enum class HomeFeedTab(val label: String) {
+    CHANNELS("频道"), PLAYLISTS("歌单")
+}
+
+/** 首页频道卡片：关键字用于在当前平台搜索歌曲，渐变配色与参考网页一致。 */
+internal data class HomeChannel(
+    val name: String,
+    val mark: String,
+    val keyword: String,
+    val colorStart: Long,
+    val colorEnd: Long,
+)
+
+internal object HomeChannels {
+    val ALL: List<HomeChannel> = listOf(
+        HomeChannel("热歌", "热歌", "热歌榜", 0xFFFF5C8A, 0xFFE8356A),
+        HomeChannel("网络流行", "流行", "网络流行", 0xFF7B5CFF, 0xFFB14DFF),
+        HomeChannel("情歌", "情歌", "情歌", 0xFFFF6B9D, 0xFFE8457A),
+        HomeChannel("KTV必点", "KTV", "KTV必点", 0xFF5B7CFF, 0xFF3D5BDB),
+        HomeChannel("经典", "经典", "经典老歌", 0xFF2C3E6B, 0xFF1A1F3A),
+        HomeChannel("摇滚", "摇滚", "摇滚", 0xFFE85A4A, 0xFFB83020),
+        HomeChannel("古风", "古风", "古风", 0xFFC4A46A, 0xFF8A7040),
+        HomeChannel("官方", "官方", "官方歌单", 0xFF31C27C, 0xFF1A9E5C),
+        HomeChannel("民谣", "民谣", "民谣", 0xFFE8A838, 0xFFC47A18),
+        HomeChannel("电子", "电子", "电子音乐", 0xFF00C2C7, 0xFF008A9A),
+        HomeChannel("说唱", "说唱", "华语说唱", 0xFFFF8A3D, 0xFFE05A10),
+        HomeChannel("轻音乐", "轻音", "轻音乐", 0xFF6BCB77, 0xFF3A9B5A),
+        HomeChannel("粤语", "粤语", "粤语金曲", 0xFFF7B731, 0xFFD4920A),
+        HomeChannel("日语", "日语", "日语流行", 0xFFFF6B81, 0xFFD63A55),
+        HomeChannel("韩语", "韩语", "韩语流行", 0xFFA55EEA, 0xFF7B2CBF),
+        HomeChannel("欧美", "欧美", "欧美流行", 0xFF4B7BEC, 0xFF2F5AD0),
+        HomeChannel("爵士", "爵士", "爵士", 0xFF778CA3, 0xFF4B6584),
+        HomeChannel("ACG", "ACG", "动漫歌曲", 0xFFFD79A8, 0xFFE84393),
+        HomeChannel("影视", "影视", "影视原声", 0xFF636E72, 0xFF2D3436),
+        HomeChannel("儿歌", "儿歌", "儿歌", 0xFF55EFC4, 0xFF00B894),
+        HomeChannel("蓝调", "蓝调", "蓝调", 0xFF0984E3, 0xFF0652DD),
+        HomeChannel("乡村", "乡村", "乡村音乐", 0xFFE17055, 0xFFD63031),
+        HomeChannel("拉丁", "拉丁", "拉丁音乐", 0xFFE84393, 0xFFC0392B),
+        HomeChannel("金属", "金属", "金属", 0xFF2D3436, 0xFF000000),
+    )
 }
 
 internal sealed class DetailTarget {
@@ -97,6 +140,22 @@ internal class MusicAppState(context: Context) {
     var ranksError by mutableStateOf<String?>(null)
         private set
     private var ranksPlatform: Platform? = null
+
+    // 首页频道 / 歌单板块
+    var homeFeedTab by mutableStateOf(HomeFeedTab.CHANNELS)
+        private set
+    var homeChannels by mutableStateOf(HomeChannels.ALL.take(CHANNEL_BATCH_SIZE))
+        private set
+    var homePlaylists by mutableStateOf<List<Playlist>>(emptyList())
+        private set
+    var homeFeedLoading by mutableStateOf(false)
+        private set
+    var homeFeedError by mutableStateOf<String?>(null)
+        private set
+    var channelLoadingName by mutableStateOf<String?>(null)
+        private set
+    private var homePlaylistsPlatform: Platform? = null
+    private var homeFeedToken = 0
 
     // ---------------------------------------------------------------- 详情
 
@@ -234,6 +293,8 @@ internal class MusicAppState(context: Context) {
         homePlatform = platform
         settings.defaultPlatform = platform
         ensureRanks(force = true)
+        resetHomePlaylists()
+        if (homeFeedTab == HomeFeedTab.PLAYLISTS) loadHomePlaylists(platform)
     }
 
     fun ensureRanks(force: Boolean = false) {
@@ -253,6 +314,134 @@ internal class MusicAppState(context: Context) {
                     ranksError = null
                 }.onFailure { error ->
                     ranksError = error.message?.takeIf { it.isNotBlank() } ?: "榜单加载失败"
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 首页频道 / 歌单
+
+    /** 首次进入首页时确保频道/歌单板块有数据（歌单只在切到歌单标签后按需加载）。 */
+    fun ensureHomeFeed() {
+        val platform = homePlatform
+        if (homeChannels.isEmpty()) homeChannels = HomeChannels.ALL.take(CHANNEL_BATCH_SIZE)
+        if (homeFeedTab == HomeFeedTab.PLAYLISTS && homePlaylistsPlatform != platform && !homeFeedLoading) {
+            loadHomePlaylists(platform)
+        }
+    }
+
+    fun selectHomeFeedTab(tab: HomeFeedTab) {
+        if (homeFeedTab == tab) return
+        homeFeedTab = tab
+        if (tab == HomeFeedTab.PLAYLISTS &&
+            (homePlaylistsPlatform != homePlatform || (homePlaylists.isEmpty() && !homeFeedLoading))
+        ) {
+            loadHomePlaylists(homePlatform)
+        }
+    }
+
+    /** 「换一批」：频道视图随机换 9 个频道，歌单视图按随机关键词重新拉取。 */
+    fun shuffleHomeFeed() {
+        if (homeFeedTab == HomeFeedTab.CHANNELS) {
+            homeChannels = shuffledCopy(HomeChannels.ALL).take(CHANNEL_BATCH_SIZE)
+            message = "已换一批频道"
+        } else {
+            loadHomePlaylists(homePlatform)
+        }
+    }
+
+    private fun <T> shuffledCopy(source: List<T>): List<T> {
+        val list = ArrayList(source)
+        for (i in list.lastIndex downTo 1) {
+            val j = kotlin.random.Random.nextInt(i + 1)
+            val tmp = list[i]
+            list[i] = list[j]
+            list[j] = tmp
+        }
+        return list
+    }
+
+    private fun resetHomePlaylists() {
+        homeFeedToken++
+        homePlaylists = emptyList()
+        homePlaylistsPlatform = null
+        homeFeedError = null
+        homeFeedLoading = false
+    }
+
+    private fun loadHomePlaylists(platform: Platform) {
+        homeFeedLoading = true
+        homeFeedError = null
+        homePlaylists = emptyList()
+        val token = ++homeFeedToken
+        scope.launch {
+            val keywords = shuffledCopy(HOME_PLAYLIST_KEYWORDS).take(HOME_PLAYLIST_KEYWORD_COUNT)
+            var merged = fetchHomePlaylists(platform, keywords)
+            if (merged.isEmpty()) {
+                // 部分平台切换瞬间容易超时，稍等后整批重试一次
+                delay(400)
+                merged = fetchHomePlaylists(platform, keywords)
+            }
+            main.post {
+                if (token != homeFeedToken) return@post
+                homeFeedLoading = false
+                homePlaylistsPlatform = platform
+                homePlaylists = merged
+                homeFeedError = if (merged.isEmpty()) "暂未加载到歌单，点「换一批」重试" else null
+            }
+        }
+    }
+
+    private suspend fun fetchHomePlaylists(platform: Platform, keywords: List<String>): List<Playlist> {
+        val raw = ArrayList<Playlist>()
+        for (keyword in keywords) {
+            val batch = runCatching { repository.searchPlaylists(platform, keyword, 0) }.getOrNull().orEmpty()
+            if (batch.isNotEmpty()) raw.addAll(batch)
+        }
+        val seen = HashSet<String>()
+        val out = ArrayList<Playlist>()
+        for (item in shuffledCopy(raw)) {
+            if (seen.add("${item.platform.key}:${item.id}")) out.add(item)
+            if (out.size >= HOME_PLAYLIST_COUNT) break
+        }
+        return out
+    }
+
+    /** 打开频道：按频道关键词在当前平台翻页搜索去重，攒够后随机起点播放并打开播放页。 */
+    fun openChannel(channel: HomeChannel) {
+        if (channelLoadingName != null) return
+        val platform = homePlatform
+        channelLoadingName = channel.name
+        message = "正在加载「${channel.name}」…"
+        scope.launch {
+            val keywords = listOf(channel.keyword, channel.name).filter { it.isNotBlank() }.distinct()
+            val songs = ArrayList<Song>()
+            val seen = HashSet<String>()
+            var page = 0
+            while (songs.size < MAX_CHANNEL_SONGS && page < MAX_CHANNEL_PAGES) {
+                var added = 0
+                for (keyword in keywords) {
+                    if (songs.size >= MAX_CHANNEL_SONGS) break
+                    val batch = runCatching { repository.searchSongs(platform, keyword, page) }
+                        .getOrDefault(emptyList())
+                    for (song in batch) {
+                        if (seen.add(song.stableKey)) {
+                            songs.add(song)
+                            added++
+                        }
+                    }
+                }
+                if (added == 0) break
+                page++
+            }
+            main.post {
+                channelLoadingName = null
+                if (songs.isEmpty()) {
+                    message = "「${channel.name}」暂无歌曲，请稍后重试"
+                } else {
+                    val start = kotlin.random.Random.nextInt(songs.size)
+                    player.playQueue(songs, start)
+                    showPlayer = true
                 }
             }
         }
@@ -497,7 +686,12 @@ internal class MusicAppState(context: Context) {
     fun updateQuality(value: Quality) {
         settings.quality = value
         quality = value
-        message = "音质已设为「${value.label}」，下一首生效"
+        if (player.currentSong != null) {
+            player.reloadCurrent()
+            message = "音质已设为「${value.label}」，正在重新取链"
+        } else {
+            message = "音质已设为「${value.label}」"
+        }
     }
 
     fun updateDefaultPlatform(platform: Platform) {
@@ -506,6 +700,25 @@ internal class MusicAppState(context: Context) {
         searchPlatform = platform
         message = "默认平台已设为「${platform.label}」"
         ensureRanks(force = true)
+        resetHomePlaylists()
+        if (homeFeedTab == HomeFeedTab.PLAYLISTS) loadHomePlaylists(platform)
+    }
+
+    // ---------------------------------------------------------------- 定时关闭
+
+    fun setSleepMinutes(minutes: Int) {
+        player.startSleepCountdown(minutes)
+        message = if (minutes > 0) "已设置 $minutes 分钟后停止播放" else "已关闭定时关闭"
+    }
+
+    fun setSleepAfterTrack() {
+        player.startSleepAfterTrack()
+        message = "已设置播完本首后停止播放"
+    }
+
+    fun clearSleep() {
+        player.cancelSleep()
+        message = "已关闭定时关闭"
     }
 
     fun updateMediaSession(enabled: Boolean) {
@@ -535,7 +748,7 @@ internal class MusicAppState(context: Context) {
         message = if (enabled) "已开启网易官方取链" else "已关闭网易官方取链"
     }
 
-    /** 整体开关内置直连兜底接口；关闭后只使用音源管理中已启用的音源取链。 */
+    /** 整体开关内置直连兜底接口；默认关闭，开启后与已启用音源并行参与竞速。 */
     fun updateDirectEnabled(enabled: Boolean) {
         settings.directEnabled = enabled
         directEnabled = enabled
@@ -665,11 +878,6 @@ internal class MusicAppState(context: Context) {
         message = "LX 运行时已重置，下次取链时重新加载"
     }
 
-    fun providerSummary(platform: Platform): String {
-        val names = repository.providerNames(platform)
-        return names.joinToString(" → ")
-    }
-
     fun release() {
         scope.cancel()
         player.release()
@@ -679,5 +887,12 @@ internal class MusicAppState(context: Context) {
     companion object {
         const val SEARCH_PAGE_SIZE = 20
         private const val MAX_LX_SCRIPT_BYTES = 2 * 1024 * 1024
+        private const val CHANNEL_BATCH_SIZE = 9
+        private const val MAX_CHANNEL_SONGS = 80
+        private const val MAX_CHANNEL_PAGES = 5
+        private const val HOME_PLAYLIST_KEYWORD_COUNT = 3
+        private const val HOME_PLAYLIST_COUNT = 18
+        private val HOME_PLAYLIST_KEYWORDS =
+            listOf("流行", "热门", "华语", "情歌", "经典", "民谣", "摇滚", "电子", "轻音乐", "抖音")
     }
 }

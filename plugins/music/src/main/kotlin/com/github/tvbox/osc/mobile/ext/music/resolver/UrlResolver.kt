@@ -31,7 +31,7 @@ internal fun interface LxUrlFetcher {
  * 首个拿到有效直链的结果立即返回，其余请求在后台自行结束，不再阻塞播放。
  *
  * 音源包括可开关的内置 4 源（松间听雨 / 淡月疏星 / 雾隐青山 / 星河入梦）与每个导入的自定义 LX 脚本，
- * 外加始终参与的直连兜底（HYW、vkeys、收集聚合、酷我 mobi、网易官方、咪咕官方）。
+ * 外加默认关闭的直连兜底（HYW、vkeys、收集聚合、酷我 mobi、网易官方、咪咕官方，可在高级取链配置开启）。
  * 全部失败时抛出「暂无可用音源」。
  */
 internal class UrlResolver(
@@ -170,7 +170,12 @@ internal class LxProvider(
     private val fetcher: LxUrlFetcher,
 ) : AudioProvider {
     override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? {
-        val url = fetcher.fetch(platform, song, quality.key)?.trim().orEmpty()
+        // 与参考网页一致：Hi-Res 统一按 flac24bit 向脚本请求，母带透传 master
+        val requestQuality = when (quality) {
+            Quality.HIRES -> "flac24bit"
+            else -> quality.key
+        }
+        val url = fetcher.fetch(platform, song, requestQuality)?.trim().orEmpty()
         if (url.isBlank()) return null
         return ResolvedAudio(url = url, quality = quality.key, provider = name)
     }

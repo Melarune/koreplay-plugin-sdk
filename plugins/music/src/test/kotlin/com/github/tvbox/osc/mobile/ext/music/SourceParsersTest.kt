@@ -249,6 +249,52 @@ class SourceParsersTest {
     }
 
     @Test
+    fun miguRanksAndRankSongs() {
+        val ranks = MiguSource.parseRanks(Samples.text("mg_ranks.json"))
+        assertTrue("咪咕榜单目录应有结果", ranks.size >= 3)
+        assertTrue(ranks.all { it.platform == Platform.MIGU && it.id.isNotBlank() && it.name.isNotBlank() })
+        assertTrue(ranks.all { it.description.startsWith("咪咕音乐") })
+        assertTrue(ranks.any { it.cover.startsWith("https://") })
+
+        val songs = MiguSource.parseRankSongs(Samples.text("mg_rank_detail.json"))
+        assertTrue("咪咕榜单歌曲应有结果", songs.size >= 3)
+        val first = songs.first()
+        assertEquals(Platform.MIGU, first.platform)
+        assertTrue(first.id.isNotBlank())
+        assertEquals(18, first.contentId.length)
+        assertTrue(first.name.isNotBlank())
+        assertTrue(first.artist.isNotBlank())
+        assertTrue(first.cover.startsWith("https://"))
+        assertTrue(first.durationSec > 0)
+        assertTrue(songs.any { it.vip })
+    }
+
+    @Test
+    fun miguSearchPlaylistsAndPlaylistSongs() {
+        val playlists = MiguSource.parseSearchPlaylists(Samples.text("mg_search_playlist.json"))
+        assertTrue("咪咕歌单搜索应有结果", playlists.isNotEmpty())
+        val first = playlists.first()
+        assertEquals(Platform.MIGU, first.platform)
+        assertTrue(first.id.isNotBlank() && first.name.isNotBlank())
+        assertTrue(first.cover.startsWith("https://"))
+        assertTrue(first.trackCount > 0)
+        assertTrue(first.playCount > 0)
+
+        val info = MiguSource.parsePlaylistInfo(Samples.text("mg_playlist_info.json"), "168259541")
+        assertTrue(info.name.isNotBlank())
+        assertTrue(info.cover.startsWith("https://"))
+        assertEquals("168259541", info.id)
+        assertTrue(info.trackCount > 0 && info.playCount > 0)
+        assertTrue(info.creator.isNotBlank())
+
+        val songs = MiguSource.parsePlaylistSongs(Samples.text("mg_playlist_songs.json"))
+        assertTrue("咪咕歌单歌曲应有结果", songs.size >= 3)
+        assertTrue(songs.all { it.platform == Platform.MIGU && it.id.isNotBlank() && it.name.isNotBlank() })
+        assertTrue(songs.any { it.cover.startsWith("https://") })
+        assertTrue(songs.any { it.lyricUrl.startsWith("https://") })
+    }
+
+    @Test
     fun songPersistenceKeepsMiguFields() {
         val song = MiguSource.parseSearchSongs(Samples.text("mg_search_song.json")).first()
         val restored = LibraryStore.toSong(LibraryStore.fromSong(song))

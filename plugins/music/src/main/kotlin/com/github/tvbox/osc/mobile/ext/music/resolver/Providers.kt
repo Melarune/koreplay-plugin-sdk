@@ -29,12 +29,16 @@ internal class HywProvider(
     override val name: String = "HYW公益"
 
     override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val requestQuality = when (quality) {
+            Quality.HIRES, Quality.MASTER -> "flac24bit"
+            else -> quality.key
+        }
         val url = Http.url(
             api,
             listOf(
                 "source" to song.platform.lxCode,
                 "songId" to song.id,
-                "quality" to quality.key,
+                "quality" to requestQuality,
                 "key" to key,
             ),
         )
@@ -133,11 +137,18 @@ internal class NeteaseOfficialProvider : AudioProvider {
         val br = when (quality) {
             Quality.STANDARD -> 128000L
             Quality.HIGH -> 320000L
-            Quality.LOSSLESS -> 999000L
+            Quality.LOSSLESS, Quality.HIRES, Quality.MASTER -> 999000L
+        }
+        val level = when (quality) {
+            Quality.STANDARD -> "standard"
+            Quality.HIGH -> "exhigh"
+            Quality.LOSSLESS -> "lossless"
+            Quality.HIRES -> "hires"
+            Quality.MASTER -> "jymaster"
         }
         val url = Http.url(
             "https://music.163.com/api/song/enhance/player/url",
-            listOf("id" to song.id, "ids" to "[${song.id}]", "br" to br.toString()),
+            listOf("id" to song.id, "ids" to "[${song.id}]", "br" to br.toString(), "level" to level),
         )
         val body = Http.get(
             url,
@@ -152,8 +163,11 @@ internal class NeteaseOfficialProvider : AudioProvider {
         val item = root.arr("data")?.firstOrNull { it.isJsonObject }?.asJsonObject ?: return null
         val link = item.str("url")
         if (link.isBlank()) return null
+        val returnedLevel = item.str("level").lowercase()
         val returnedBr = item.lng("br", 0L)
         val quality = when {
+            returnedLevel.contains("master") || returnedLevel.contains("jyeffect") -> "master"
+            returnedLevel.contains("hires") -> "hires"
             returnedBr >= 900000L -> "flac"
             returnedBr >= 300000L -> "320k"
             returnedBr > 0L -> "128k"
@@ -177,6 +191,8 @@ internal class NianxinProvider(
             Quality.STANDARD -> "standard"
             Quality.HIGH -> "exhigh"
             Quality.LOSSLESS -> "lossless"
+            Quality.HIRES -> "hires"
+            Quality.MASTER -> "master"
         }
         for (id in idCandidates(song)) {
             val url = Http.url(
@@ -232,6 +248,8 @@ internal class MiguOfficialProvider : AudioProvider {
             Quality.STANDARD -> "PQ"
             Quality.HIGH -> "HQ"
             Quality.LOSSLESS -> "SQ"
+            Quality.HIRES -> "SQ24"
+            Quality.MASTER -> "ZQ24"
         }
         val url = Http.url(
             "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/sub/listenSong.do",
@@ -260,23 +278,28 @@ internal class MiguOfficialProvider : AudioProvider {
     }
 }
 
-/** 归一化各接口返回的质量标识到 128k / 320k / flac。 */
+/** 归一化各接口返回的质量标识到 128k / 320k / flac / hires / master。 */
 internal fun normalizeQualityKey(raw: String, fallback: Quality): String {
     val value = raw.trim().lowercase()
     return when {
-        value.contains("24bit") || value.contains("hires") -> "flac"
-        value.contains("flac") || value.contains("lossless") || value.contains("sq") -> "flac"
+        value.contains("master") || value.contains("jymaster") || value.contains("atmos") ||
+            value.contains("臻品") || value.contains("zq") -> "master"
+        value.contains("hires") || value.contains("hi-res") || value.contains("24bit") ||
+            value.contains("flac24") || value.contains("flac32") || value.contains("sq24") -> "hires"
+        value.contains("flac") || value.contains("lossless") || value == "sq" -> "flac"
         value.contains("320") || value.contains("exhigh") || value.contains("hq") -> "320k"
         value.contains("128") || value.contains("standard") || value.contains("mp3") -> "128k"
         else -> fallback.key
     }
 }
 
-/** 从直链特征推断实际质量（酷我 M800=320k / M500=128k，咪咕 MP3_128，flac 后缀）。 */
+/** 从直链特征推断实际质量（酷我 M800=320k / M500=128k，咪咕 MP3_128，flac 后缀，母带/24bit 标记）。 */
 internal fun qualityFromAudioUrl(url: String, fallback: Quality): String {
     val lower = url.lowercase()
     val fileName = lower.substringBefore('?').substringAfterLast('/')
     return when {
+        lower.contains("jymaster") || lower.contains("master") || lower.contains("atmos") -> "master"
+        lower.contains("hires") || lower.contains("flac24") || lower.contains("24bit") || lower.contains(".mflac") -> "hires"
         lower.contains(".flac") -> "flac"
         lower.contains("mp3_320") || fileName.startsWith("m800") -> "320k"
         lower.contains("mp3_128") || fileName.startsWith("m500") -> "128k"

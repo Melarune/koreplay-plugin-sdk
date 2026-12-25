@@ -1,0 +1,78 @@
+{
+  "code": "000000",
+  "info": "成功",
+  "songListResultData": {
+    "totalCount": 3,
+    "correct": [],
+    "result": [
+      {
+        "id": "168259541",
+        "resourceType": "2021",
+        "name": "好听到单曲循环的流行歌",
+        "userId": "b9f448ed-cbfe-47d4-b01e-4bab1ff6b1a6",
+        "musicNum": "73",
+        "keepNum": "75067",
+        "playNum": "14849739",
+        "shareNum": "1786",
+        "priority": "0",
+        "ts": [
+          "流行",
+          "散步",
+          "治愈"
+        ],
+        "tsDesc": "包含“流行”标签",
+        "musicListPicUrl": "https://d.musicapp.migu.cn/data/oss/service66/00/2a/kj/ta_m.webp",
+        "highlightStr": [
+          "流行"
+        ]
+      },
+      {
+        "id": "223923173",
+        "resourceType": "2021",
+        "name": "【抖音热门】时下最流行的中文歌",
+        "userId": "205000ae-1380-44dc-9dfa-3a2a9c9a6c2d",
+        "musicNum": "127",
+        "keepNum": "2479",
+        "playNum": "6129825",
+        "shareNum": "1354",
+        "priority": "0",
+        "ts": [
+          "流行",
+          "国语",
+          "网络热歌",
+          "抖音"
+        ],
+        "tsDesc": "包含“流行”标签",
+        "musicListPicUrl": "https://d.musicapp.migu.cn/data/oss/service98/00/1w/pc/5e2e5927a71a4c3084f628545f3d35a0.jpeg",
+        "highlightStr": [
+          "流行"
+        ]
+      },
+      {
+        "id": "209235017",
+        "resourceType": "2021",
+        "name": "经典老歌｜传奇永不落幕",
+        "userId": "6fabe4fe-02ff-487b-a824-d55931cc2737",
+        "musicNum": "398",
+        "keepNum": "2897",
+        "playNum": "4937595",
+        "shareNum": "6641",
+        "priority": "0",
+        "ts": [
+          "经典老歌",
+          "流行",
+          "国语"
+        ],
+        "tsDesc": "包含“流行”标签",
+        "musicListPicUrl": "https://d.musicapp.migu.cn/data/oss/service66/00/2b/2k/6w.webp",
+        "highlightStr": [
+          "流行"
+        ]
+      }
+    ]
+  },
+  "bestShowResultData": {
+    "totalCount": "0"
+  },
+  "bestShowResultToneData": {}
+}

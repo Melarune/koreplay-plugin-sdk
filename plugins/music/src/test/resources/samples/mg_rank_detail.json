@@ -1,0 +1,166 @@
+{
+  "code": "000000",
+  "info": "操作成功",
+  "data": {
+    "view": "ZJ-Song-Scroll",
+    "contents": [
+      {
+        "resType": "2",
+        "resId": "600914000005624861",
+        "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5u/b5/ff850f46137847aebf96f91badada15e.webp",
+        "txt": "葡萄成熟时",
+        "txt2": "陈奕迅",
+        "txt3": "U-87",
+        "txt5": "0",
+        "vip": "1",
+        "qualities": [
+          "pq",
+          "hq",
+          "isq",
+          "asq",
+          "izq24",
+          "azq24"
+        ],
+        "showTag": [
+          "vip"
+        ],
+        "copyright": "1",
+        "copyrightId": "6005661SYR0",
+        "songId": "11377",
+        "mvId": "600906000000356048",
+        "copyrightType": "1",
+        "mvCopyright": "01",
+        "songData": "{\"album\":\"U-87\",\"albumId\":\"7060\",\"albumPinyin\":\"Ubaqi\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"4488507\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"4488507\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"020010\",\"asize\":\"11214933\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"11214933\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"32492214\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"32945897\",\"resourceType\":\"E\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"60786896\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"61509312\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"tl-vip\",\"vip\"]}],\"chorusStartTime\":\"60000\",\"contentId\":\"600914000005624861\",\"copyrightId\":\"6005661SYR0\",\"copyrightType\":1,\"downloadTags\":[\"vip\"],\"duration\":277,\"ext\":{\"disc\":\"Disc 1\",\"loginListenFlag\":\"1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":true,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5u/b5/ff850f46137847aebf96f91badada15e.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5u/b5/dc80808cc7784c1b860897337395b944.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5u/b5/2cf55bdff29843769001b171d8402505.webp\",\"mvCopyrightType\":1,\"mvId\":\"600906000000356048\",\"playNumDesc\":\"2493.8万\",\"productAuthorizeUsage\":\"001|002|003|005|006|011|012|015|013|027|030|031|028|029|024|025|026\",\"resourceType\":\"2\",\"restrictType\":1,\"ringCopyrightId\":\"6005661SYR0\",\"ringToneId\":\"600918000003961370\",\"shockRingId\":\"600918000003961375\",\"showLabels\":[],\"showTags\":[\"vip\",\"i24\",\"a24\"],\"singerList\":[{\"id\":\"116\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5h/rx/c00b70439f6042afb6c267da4ed1b471.webp\",\"name\":\"陈奕迅\",\"nameSpelling\":\"chenyixun\"}],\"songId\":\"11377\",\"songName\":\"葡萄成熟时\",\"songPinyin\":\"putaochengshushi\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+        "ugcAuthorList": [],
+        "audioType": "0"
+      },
+      {
+        "resType": "2",
+        "resId": "600929000007304641",
+        "img": "https://d.musicapp.migu.cn/data/oss/resource/00/64/my/30878befc43a4ce8889f3dbc0a439399.webp",
+        "txt": "伞",
+        "txt2": "江辰",
+        "txt3": "相机",
+        "txt5": "0",
+        "vip": "",
+        "qualities": [
+          "pq",
+          "hq",
+          "isq",
+          "asq",
+          "izq24",
+          "azq24"
+        ],
+        "showTag": [],
+        "copyright": "1",
+        "copyrightId": "6005666VXDE",
+        "songId": "1141552790",
+        "mvId": "",
+        "copyrightType": "1",
+        "songData": "{\"album\":\"相机\",\"albumId\":\"1141527199\",\"albumPinyin\":\"xiangji\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"3345556\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"3345556\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"8363574\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"8363574\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"30746442\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"38505029\",\"resourceType\":\"E\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"65501969\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"78636949\",\"resourceType\":\"2\",\"showTagsNew\":[\"tl-vip\"]}],\"chorusStartTime\":\"47092\",\"contentId\":\"600929000007304641\",\"copyrightId\":\"6005666VXDE\",\"copyrightType\":1,\"duration\":209,\"ext\":{\"disc\":\"Disc 1\",\"loginListenFlag\":\"1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/64/my/30878befc43a4ce8889f3dbc0a439399.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/64/my/6cb178d91de242d998451648ef9fb049.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/64/my/049654ab32f04f24917d4dea03432a68.webp\",\"mvCopyrightType\":0,\"playNumDesc\":\"6.3万\",\"productAuthorizeUsage\":\"001|002|003|005|006|011|012|015|013|027|030|031|028|029|024|025|026\",\"resourceType\":\"2\",\"restrictType\":0,\"ringCopyrightId\":\"6005666VXDE\",\"ringToneId\":\"600929000007304639\",\"shockRingId\":\"600929000007304640\",\"showLabels\":[],\"showTags\":[\"i24\",\"a24\"],\"singerList\":[{\"id\":\"1108570334\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/4i/96/b6cf26a70d0b49098524205d7b6d5239.webp\",\"name\":\"江辰\",\"nameSpelling\":\"jiangchen\"}],\"songId\":\"1141552790\",\"songName\":\"伞\",\"songPinyin\":\"san\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+        "ugcAuthorList": [],
+        "audioType": "0"
+      },
+      {
+        "resType": "2",
+        "resId": "600902000001817067",
+        "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5g/vk/bd47a967067944da85995ec453aead15.webp",
+        "txt": "我还想她(电视剧《爱情睡醒了》插曲)",
+        "txt2": "林俊杰",
+        "txt3": "JJ陆",
+        "txt5": "0",
+        "vip": "",
+        "qualities": [
+          "pq",
+          "hq",
+          "isq",
+          "asq",
+          "izq24",
+          "azq24"
+        ],
+        "showTag": [],
+        "copyright": "1",
+        "copyrightId": "60058621109",
+        "songId": "947952",
+        "mvId": "",
+        "copyrightType": "1",
+        "songData": "{\"album\":\"JJ陆\",\"albumId\":\"25254\",\"albumPinyin\":\"\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"3966058\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"3966058\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"9908810\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"9908810\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"31091245\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"31222817\",\"resourceType\":\"E\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"56753710\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"57239356\",\"resourceType\":\"2\",\"showTagsNew\":[\"tl-vip\"]}],\"chorusStartTime\":\"119010\",\"contentId\":\"600902000001817067\",\"copyrightId\":\"60058621109\",\"copyrightType\":1,\"duration\":248,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":true,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5g/vk/bd47a967067944da85995ec453aead15.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5g/vk/dec54b38f2bf4e0b837c337248460477.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5g/vk/bcda5d30d8ed4073bc7f94f8a7e9accb.webp\",\"mvCopyrightType\":0,\"playNumDesc\":\"5719.9万\",\"productAuthorizeUsage\":\"015\",\"resourceType\":\"2\",\"restrictType\":0,\"ringCopyrightId\":\"6008460RGZG\",\"ringToneId\":\"600930000006319840\",\"shockRingId\":\"600902000001816847\",\"showLabels\":[],\"showTags\":[\"i24\",\"a24\"],\"singerList\":[{\"id\":\"266\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5u/dl/b664fb05181b4bd08fb67da08ba29e7d.webp\",\"name\":\"林俊杰\",\"nameSpelling\":\"linjunjie\"}],\"songId\":\"947952\",\"songName\":\"我还想她(电视剧《爱情睡醒了》插曲)\",\"songPinyin\":\"wohaixiangtadianshijuaiqingshuixinglechaqu\",\"subResourceType\":\"\",\"ugcAuthorList\":[]}",
+        "ugcAuthorList": [],
+        "audioType": "0"
+      },
+      {
+        "resType": "2",
+        "resId": "600930000007461237",
+        "img": "https://d.musicapp.migu.cn/data/oss/service213/00/5g/c6/29aa853d7cfc4945a596a2ffa4ba523c.jpg",
+        "txt": "白日梦醒(纯享版)",
+        "txt2": "晚晚",
+        "txt3": "单曲发行",
+        "txt5": "0",
+        "vip": "",
+        "qualities": [
+          "pq",
+          "hq",
+          "isq",
+          "asq"
+        ],
+        "showTag": [],
+        "copyright": "1",
+        "copyrightId": "14431500928",
+        "songId": "1146116600",
+        "mvId": "",
+        "copyrightType": "0",
+        "songData": "{\"album\":\"单曲发行\",\"albumId\":\"2\",\"albumPinyin\":\"danqufaxing\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"3088093\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"3088093\",\"resourceType\":\"2\",\"showTagsNew\":[]},{\"aformat\":\"020010\",\"asize\":\"7719917\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"7719917\",\"resourceType\":\"2\",\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"25602003\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"26061929\",\"resourceType\":\"E\",\"showTagsNew\":[\"vip\"]}],\"authorDeclarationTag\":\"个人原创\",\"contentId\":\"600930000007461237\",\"copyrightId\":\"14431500928\",\"copyrightSource\":\"3\",\"copyrightType\":2,\"duration\":192,\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":false,\"haveShockRing\":0,\"img1\":\"https://d.musicapp.migu.cn/data/oss/service213/00/5g/c6/29aa853d7cfc4945a596a2ffa4ba523c.jpg\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/service213/00/5g/c6/370b34afb4d7484797436b19fd911ea9.jpg\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/service213/00/5g/c6/090c82c8ca124f508adb8aa92a165154.jpg\",\"isFirstRelease\":\"0\",\"mvCopyrightType\":0,\"playNumDesc\":\"1.6万\",\"resourceType\":\"2\",\"restrictType\":0,\"showLabels\":[],\"showTags\":[\"isq\",\"asq\"],\"singerList\":[{\"id\":\"1145437173\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/62/y8/c9435173e81a479fa8b1e5bffea4da74.webp\",\"name\":\"晚晚\",\"nameSpelling\":\"wanwan\"}],\"songId\":\"1146116600\",\"songName\":\"白日梦醒(纯享版)\",\"songPic\":{\"lPic\":\"https://d.musicapp.migu.cn/data/oss/service213/00/5g/c6/090c82c8ca124f508adb8aa92a165154.jpg\",\"mPic\":\"https://d.musicapp.migu.cn/data/oss/service213/00/5g/c6/370b34afb4d7484797436b19fd911ea9.jpg\",\"sPic\":\"https://d.musicapp.migu.cn/data/oss/service213/00/5g/c6/29aa853d7cfc4945a596a2ffa4ba523c.jpg\"},\"songPinyin\":\"bairimengxingchunxiangban\",\"subResourceType\":\"\",\"ugcAuthorList\":[{\"authorName\":\"晚晚\",\"authorPic\":\"https://pl.nf.migu.cn/group1/M01/06/16/CrUBImrt-k2ILw0oAAF5Kkb2Bi4AABT5QF2kPwAAXlC618.jpg\",\"uid\":\"15650714601610390495233\",\"videoUserId\":\"147555598\"}]}",
+        "ugcAuthorList": [
+          {
+            "authorName": "晚晚",
+            "uid": "15650714601610390495233",
+            "videoUserId": "147555598",
+            "authorPic": "https://pl.nf.migu.cn/group1/M01/06/16/CrUBImrt-k2ILw0oAAF5Kkb2Bi4AABT5QF2kPwAAXlC618.jpg"
+          }
+        ],
+        "audioType": "0"
+      },
+      {
+        "resType": "2",
+        "resId": "600929000000036410",
+        "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5v/dx/79114a48d0c94343810cf81b470cfd50.webp",
+        "txt": "我好像在哪见过你(动漫《精灵王座》主题曲)",
+        "txt2": "薛之谦",
+        "txt3": "初学者",
+        "txt5": "1",
+        "vip": "1",
+        "qualities": [
+          "pq",
+          "hq",
+          "isq",
+          "asq",
+          "izq24",
+          "azq24"
+        ],
+        "showTag": [
+          "vip"
+        ],
+        "copyright": "1",
+        "copyrightId": "69910747527",
+        "songId": "1004169018",
+        "mvId": "600906000000444787",
+        "copyrightType": "1",
+        "mvCopyright": "01",
+        "songData": "{\"album\":\"初学者\",\"albumId\":\"1003463541\",\"albumPinyin\":\"chuxuezhe\",\"audioBook\":\"0\",\"audioFormats\":[{\"aformat\":\"020007\",\"asize\":\"4467776\",\"formatType\":\"PQ\",\"iformat\":\"020007\",\"isize\":\"4467776\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"020010\",\"asize\":\"11169125\",\"formatType\":\"HQ\",\"iformat\":\"020010\",\"isize\":\"11169125\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011002\",\"asize\":\"27256774\",\"formatType\":\"SQ\",\"iformat\":\"011003\",\"isize\":\"27836993\",\"resourceType\":\"E\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"vip\"]},{\"aformat\":\"011005\",\"asize\":\"51869314\",\"formatType\":\"ZQ24\",\"iformat\":\"011006\",\"isize\":\"52457939\",\"resourceType\":\"2\",\"showTags\":[\"vip\"],\"showTagsNew\":[\"tl-vip\",\"vip\"]}],\"chorusStartTime\":\"175000\",\"contentId\":\"600929000000036410\",\"copyrightId\":\"69910747527\",\"copyrightType\":1,\"downloadTags\":[\"vip\"],\"duration\":279,\"ext\":{\"disc\":\"Disc 1\"},\"foreverListen\":false,\"foreverListenFlag\":\"0\",\"hasAssociatedRing\":true,\"haveShockRing\":1,\"img1\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5v/dx/79114a48d0c94343810cf81b470cfd50.webp\",\"img2\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5v/dx/a991fb80eb804b318480cf101aabbe29.webp\",\"img3\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5v/bi/85ea9df285ae4156a92e01637ce80d2c.webp\",\"mvCopyrightType\":1,\"mvId\":\"600906000000444787\",\"playNumDesc\":\"3266.7万\",\"productAuthorizeUsage\":\"001|002|003|005|006|009|012|015|013|027|028|029|026\",\"resourceType\":\"2\",\"restrictType\":1,\"ringCopyrightId\":\"69910747527\",\"ringToneId\":\"600929000000036408\",\"shockRingId\":\"600929000000036409\",\"showLabels\":[],\"showTags\":[\"vip\",\"i24\",\"a24\"],\"singerList\":[{\"id\":\"1212\",\"img\":\"https://d.musicapp.migu.cn/data/oss/resource/00/5g/ln/8244ed2eebb948549f84c20d6d624d71.webp\",\"name\":\"薛之谦\",\"nameSpelling\":\"xuezhiqian\"}],\"songId\":\"1004169018\",\"songName\":\"我好像在哪见过你(动漫《精灵王座》主题曲)\",\"songPinyin\":\"wohaoxiangzainajianguonidongmanjinglingwangzuozhutiqu\",\"ugcAuthorList\":[]}",
+        "ugcAuthorList": [],
+        "audioType": "0"
+      }
+    ],
+    "columnId": "83048887",
+    "title": "全网热歌榜",
+    "desc": "追踪全网热播音乐，一键畅听当下最受欢迎的热门歌曲。",
+    "updateTime": "2026-12-25",
+    "titlePic": "https://d.musicapp.migu.cn/data/oss/column/00/1w/s4/65cbeedd7473409d9d9c899d1d607d4e.webp",
+    "colorValue": "#CC007A",
+    "hasNextPage": false,
+    "totalCount": 5,
+    "periodColumnId": "83048887",
+    "isRealTimeRank": "0",
+    "shareImg": "https://d.musicapp.migu.cn/data/oss/column/00/1w/sj/a70072b570514238843ce931bb8d1fef"
+  }
+}
