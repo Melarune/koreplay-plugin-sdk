@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.mobile.ext.music.lx
 
+import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
 import java.io.ByteArrayInputStream
 import java.util.Base64
 import java.util.zip.GZIPInputStream
@@ -9,34 +10,52 @@ internal data class LxScriptMeta(
     val version: String = "",
     val author: String = "",
     val description: String = "",
+    val homepage: String = "",
 ) {
     fun displayName(): String = if (version.isBlank()) name else "$name $version"
 }
 
 internal object LxScript {
-    private val META_REGEX = Regex("""^\s*\*?\s*@(name|version|author|description)\s+(.+?)\s*$""")
+    private val META_REGEX = Regex("""^\s*\*?\s*@(name|version|author|description|homepage|link)\s+(.+?)\s*$""")
 
-    /** 解码随插件分发的内置 LX 脚本（GZIP + Base64）。 */
-    fun decodeBuiltin(): String {
-        val raw = Base64.getDecoder().decode(BuiltinLxScript.CODE_GZIP_BASE64)
+    /** 解码随插件分发的内置 LX 脚本（GZIP + Base64）；未知来源返回 null。 */
+    fun decodeBuiltin(sourceId: String): String? {
+        val encoded = when (sourceId) {
+            BuiltinUrlSources.CHANGQING -> BuiltinLxScript.CHANGQING_GZIP_BASE64
+            BuiltinUrlSources.YUXI -> BuiltinLxScript.YUXI_GZIP_BASE64
+            BuiltinUrlSources.CX -> BuiltinLxScript.CHENYIN_GZIP_BASE64
+            else -> return null
+        }
+        val raw = Base64.getDecoder().decode(encoded)
         GZIPInputStream(ByteArrayInputStream(raw)).use { input ->
             return input.readBytes().toString(Charsets.UTF_8)
         }
     }
 
-    /** 解析脚本头部注释中的 @name / @version / @author / @description。 */
+    fun decodeAllBuiltins(): Map<String, String> =
+        BuiltinUrlSources.builtinIds.mapNotNull { id -> decodeBuiltin(id)?.let { id to it } }.toMap()
+
+    /**
+     * 解析脚本头部注释中的元信息。
+     * homepage 与 link 都会写入 currentScriptInfo，部分脚本（如屿溪 · 沉音）会校验其中的 homepage 字符串。
+     */
     fun parseMeta(code: String): LxScriptMeta {
         var name = ""
         var version = ""
         var author = ""
         var description = ""
+        var homepage = ""
+        var link = ""
         code.lineSequence().take(40).forEach { line ->
             val match = META_REGEX.find(line) ?: return@forEach
+            val value = match.groupValues[2]
             when (match.groupValues[1]) {
-                "name" -> if (name.isBlank()) name = match.groupValues[2]
-                "version" -> if (version.isBlank()) version = match.groupValues[2]
-                "author" -> if (author.isBlank()) author = match.groupValues[2]
-                "description" -> if (description.isBlank()) description = match.groupValues[2]
+                "name" -> if (name.isBlank()) name = value
+                "version" -> if (version.isBlank()) version = value
+                "author" -> if (author.isBlank()) author = value
+                "description" -> if (description.isBlank()) description = value
+                "homepage" -> if (homepage.isBlank()) homepage = value
+                "link" -> if (link.isBlank()) link = value
             }
         }
         return LxScriptMeta(
@@ -44,6 +63,7 @@ internal object LxScript {
             version = version,
             author = author,
             description = description,
+            homepage = homepage.ifBlank { link },
         )
     }
 

@@ -54,7 +54,7 @@ class PluginEntry : MobileExtension {
                 if (current == null) {
                     "QQ / 酷我 / 网易 / 酷狗 / 咪咕聚合 · 多源取链"
                 } else {
-                    "${current.quality.label} · LX 脚本${if (current.lxEnabled) "已启用" else "未启用"}"
+                    "${current.quality.label} · ${current.sourcesSummary()}"
                 }
             },
             onClick = { navigator -> navigator.openPage(SETTINGS_PAGE) },

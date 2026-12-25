@@ -595,7 +595,7 @@ private fun MineSection(state: MusicAppState, onOpenSettings: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("音乐设置", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "音质 ${state.quality.label} · LX 脚本${if (state.lxEnabled) "已启用" else "未启用"} · 取链接口",
+                        "音质 ${state.quality.label} · ${state.sourcesSummary()} · 取链接口",
                         color = palette.secondary,
                         fontSize = MusicTokens.Footnote,
                         maxLines = 1,

@@ -6,6 +6,7 @@ import com.github.tvbox.osc.mobile.ext.music.data.lng
 import com.github.tvbox.osc.mobile.ext.music.data.obj
 import com.github.tvbox.osc.mobile.ext.music.data.parseObject
 import com.github.tvbox.osc.mobile.ext.music.data.str
+import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
 import com.github.tvbox.osc.mobile.ext.music.model.Song
@@ -162,21 +163,35 @@ internal class NeteaseOfficialProvider : AudioProvider {
     }
 }
 
-/** 酷狗直链：念心接口按 hash 取链，返回 302 Location 或 200 文本直链。 */
-internal class KugouNianxinProvider : AudioProvider {
-    override val name: String = "酷狗直链"
+/**
+ * 松间听雨（念心）多平台接口：`/share/ceshi/{tx,wy,kw,kg,mg}.php` 按歌曲 id 与音质档位取链，
+ * 接口直接返回 302 音频流地址或纯文本直链（不是 JSON，也不读取响应体）。
+ */
+internal class NianxinProvider(
+    private val baseUrl: String = DEFAULT_BASE,
+) : AudioProvider {
+    override val name: String = "松间听雨"
 
     override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
-        val url = Http.url(
-            API,
-            listOf(
-                "id" to song.id,
-                "level" to levelFor(quality),
-                "type" to if (quality == Quality.LOSSLESS) "flac" else "mp3",
-            ),
-        )
-        val location = Http.fetchLocation(url, mapOf("Referer" to "https://www.kugou.com/"), timeoutSec = 8)
-        parse(location, quality)
+        val level = when (quality) {
+            Quality.STANDARD -> "standard"
+            Quality.HIGH -> "exhigh"
+            Quality.LOSSLESS -> "lossless"
+        }
+        for (id in idCandidates(song)) {
+            val url = Http.url(
+                "${baseUrl.trimEnd('/')}/share/ceshi/${fileFor(song.platform)}",
+                listOf("id" to id, "level" to level, "type" to "mp3"),
+            )
+            val location = Http.fetchLocation(
+                url,
+                mapOf("Referer" to "https://mcp.nianxinxz.com/", "User-Agent" to Http.UA),
+                timeoutSec = 8,
+            )
+            val resolved = parse(location, quality)
+            if (resolved != null) return@withContext resolved
+        }
+        null
     }
 
     fun parse(location: String?, requested: Quality): ResolvedAudio? {
@@ -185,14 +200,24 @@ internal class KugouNianxinProvider : AudioProvider {
         return ResolvedAudio(link, qualityFromAudioUrl(link, requested), name)
     }
 
-    private fun levelFor(quality: Quality): String = when (quality) {
-        Quality.STANDARD -> "standard"
-        Quality.HIGH -> "exhigh"
-        Quality.LOSSLESS -> "lossless"
+    internal fun idCandidates(song: Song): List<String> {
+        return when (song.platform) {
+            Platform.KUGOU -> listOf(song.id.trim().lowercase()).filter { it.isNotEmpty() }
+            Platform.MIGU -> listOf(song.contentId.trim(), song.id.trim()).filter { it.isNotEmpty() }.distinct()
+            else -> listOf(song.id.trim()).filter { it.isNotEmpty() }
+        }
+    }
+
+    private fun fileFor(platform: Platform): String = when (platform) {
+        Platform.QQ -> "tx.php"
+        Platform.NETEASE -> "wy.php"
+        Platform.KUWO -> "kw.php"
+        Platform.KUGOU -> "kg.php"
+        Platform.MIGU -> "mg.php"
     }
 
     companion object {
-        private const val API = "https://mcp.nianxinxz.com/share/ceshi/kg.php"
+        const val DEFAULT_BASE = "https://mcp.nianxinxz.com"
     }
 }
 

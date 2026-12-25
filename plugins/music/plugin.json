@@ -1,8 +1,8 @@
 {
   "pluginId": "music",
-  "pluginVersion": "1.1.0",
+  "pluginVersion": "1.2.0",
   "title": "音乐",
-  "description": "聚合 QQ 音乐、酷我音乐、网易云音乐、酷狗音乐、咪咕音乐的原生音乐播放器：搜索、榜单、歌单、歌词、后台播放与锁屏控制，默认启用 LX 音源脚本并支持文件/URL 导入。",
+  "description": "聚合 QQ 音乐、酷我音乐、网易云音乐、酷狗音乐、咪咕音乐的原生音乐播放器：搜索、榜单、歌单、歌词、后台播放与锁屏控制；内置松间听雨、淡月疏星、雾隐青山、星河入梦 4 个音源默认全开并支持单独开关，可文件/URL 导入自定义 LX 脚本。",
   "requires": ["ui", "quickjs"],
   "capabilities": ["music.search", "music.play", "music.lyrics", "music.playlist", "music.lx"],
   "abis": ["arm64-v8a", "armeabi-v7a"]

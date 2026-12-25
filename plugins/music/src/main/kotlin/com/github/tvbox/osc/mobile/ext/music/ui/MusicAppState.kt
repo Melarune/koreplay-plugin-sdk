@@ -11,6 +11,7 @@ import com.github.tvbox.osc.mobile.ext.music.data.Http
 import com.github.tvbox.osc.mobile.ext.music.data.MusicRepository
 import com.github.tvbox.osc.mobile.ext.music.lx.LxRuntimeManager
 import com.github.tvbox.osc.mobile.ext.music.lx.LxScript
+import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Playlist
 import com.github.tvbox.osc.mobile.ext.music.model.PlaylistDetail
@@ -18,6 +19,7 @@ import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.model.Rank
 import com.github.tvbox.osc.mobile.ext.music.model.RankDetail
 import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.model.UrlSourceKind
 import com.github.tvbox.osc.mobile.ext.music.player.MusicPlayer
 import com.github.tvbox.osc.mobile.ext.music.store.LibraryStore
 import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
@@ -39,6 +41,21 @@ internal sealed class DetailTarget {
     data class RankTarget(val platform: Platform, val rank: Rank) : DetailTarget()
     data class PlaylistTarget(val platform: Platform, val playlist: Playlist) : DetailTarget()
 }
+
+/** 设置页「音源管理」列表的一项。 */
+internal data class AudioSourceUiState(
+    val id: String,
+    val name: String,
+    val kindLabel: String,
+    val platformsLabel: String,
+    val description: String,
+    val detail: String,
+    val enabled: Boolean,
+    val status: String,
+    val builtin: Boolean,
+    val custom: Boolean,
+    val hasScript: Boolean,
+)
 
 /** 音乐插件界面状态与业务动作集合，随插件存活（切走 tab 后播放继续）。 */
 internal class MusicAppState(context: Context) {
@@ -126,13 +143,11 @@ internal class MusicAppState(context: Context) {
 
     var quality by mutableStateOf(settings.quality)
         private set
-    var lxEnabled by mutableStateOf(settings.lxEnabled)
-        private set
-    var lxUseCustom by mutableStateOf(settings.lxUseCustom)
-        private set
     var mediaSessionEnabled by mutableStateOf(settings.mediaSessionEnabled)
         private set
     var wyOfficial by mutableStateOf(settings.wyOfficial)
+        private set
+    var audioSources by mutableStateOf<List<AudioSourceUiState>>(emptyList())
         private set
     var lxStatusText by mutableStateOf("")
         private set
@@ -414,16 +429,54 @@ internal class MusicAppState(context: Context) {
 
     fun refreshSettings() {
         quality = settings.quality
-        lxEnabled = settings.lxEnabled
-        lxUseCustom = settings.lxUseCustom
         mediaSessionEnabled = settings.mediaSessionEnabled
         wyOfficial = settings.wyOfficial
         lxCustomName = settings.lxCustomScript.takeIf { it.isNotBlank() }?.let { LxScript.parseMeta(it).displayName() }.orEmpty()
-        lxStatusText = lxManager.statusText()
+        audioSources = buildAudioSources()
+        val enabledCount = audioSources.count { it.enabled && (!it.custom || it.hasScript) }
+        val lxRunning = audioSources.count { it.enabled && it.hasScript && it.status == "运行中" }
+        lxStatusText = "已启用 $enabledCount 个音源" + if (lxRunning > 0) "（$lxRunning 个 LX 运行时运行中）" else ""
         lxLogs = lxManager.logsSnapshot()
         if (lxLogs.isEmpty()) {
-            lxManager.lastError()?.let { lxStatusText = "初始化失败：$it" }
+            lxManager.lastError()?.let { lxStatusText = "$lxStatusText · 初始化失败：$it" }
         }
+    }
+
+    private fun buildAudioSources(): List<AudioSourceUiState> = BuiltinUrlSources.all.map { def ->
+        val isCustom = def.id == BuiltinUrlSources.CUSTOM
+        val hasScript = if (isCustom) settings.lxCustomScript.isNotBlank() else true
+        val switchOn = settings.isSourceEnabled(def.id)
+        val detail = when {
+            def.kind == UrlSourceKind.API -> "念心多平台接口，无需脚本"
+            isCustom -> if (hasScript) lxManager.scriptDisplayName(def.id) else "未导入脚本"
+            else -> lxManager.scriptDisplayName(def.id)
+        }
+        val status = when {
+            !hasScript -> "未导入脚本"
+            !switchOn -> "未启用"
+            def.kind == UrlSourceKind.API -> "已启用"
+            else -> lxManager.statusText(def.id)
+        }
+        AudioSourceUiState(
+            id = def.id,
+            name = def.name,
+            kindLabel = def.kind.label,
+            platformsLabel = def.platformsLabel(),
+            description = def.description,
+            detail = detail,
+            enabled = switchOn,
+            status = status,
+            builtin = def.builtin,
+            custom = isCustom,
+            hasScript = hasScript,
+        )
+    }
+
+    /** 已启用音源数量摘要（用于设置入口与我的页副标题）。 */
+    fun sourcesSummary(): String {
+        val list = audioSources.ifEmpty { buildAudioSources() }
+        val enabled = list.count { it.enabled && (!it.custom || it.hasScript) }
+        return "已启用 $enabled/${list.size} 个音源"
     }
 
     fun updateQuality(value: Quality) {
@@ -447,24 +500,13 @@ internal class MusicAppState(context: Context) {
         message = if (enabled) "已开启锁屏与通知栏控制" else "已关闭锁屏与通知栏控制"
     }
 
-    fun updateLxEnabled(enabled: Boolean) {
-        settings.lxEnabled = enabled
-        lxEnabled = enabled
-        lxManager.close()
+    /** 单独开关一个音源；关闭后该音源不参与取链，对应 LX 运行时会立即释放。 */
+    fun updateSourceEnabled(sourceId: String, enabled: Boolean) {
+        settings.setSourceEnabled(sourceId, enabled)
+        if (sourceId in LxRuntimeManager.LX_SOURCE_IDS) lxManager.close(sourceId)
         refreshSettings()
-        message = if (enabled) "LX 音源脚本已启用" else "LX 音源脚本已关闭"
-    }
-
-    fun updateLxCustom(custom: Boolean) {
-        if (custom && settings.lxCustomScript.isBlank()) {
-            message = "请先通过文件或 URL 导入自定义脚本"
-            return
-        }
-        settings.lxUseCustom = custom
-        lxUseCustom = custom
-        lxManager.close()
-        refreshSettings()
-        message = if (custom) "已切换到自定义脚本" else "已切换到内置脚本"
+        val name = BuiltinUrlSources.find(sourceId)?.name ?: sourceId
+        message = if (enabled) "已启用音源「$name」" else "已关闭音源「$name」"
     }
 
     fun updateWyOfficial(enabled: Boolean) {
@@ -478,11 +520,10 @@ internal class MusicAppState(context: Context) {
         val error = LxScript.validate(cleaned)
         if (error != null) return error
         settings.lxCustomScript = cleaned
-        settings.lxUseCustom = true
-        lxUseCustom = true
-        lxManager.close()
+        settings.setSourceEnabled(BuiltinUrlSources.CUSTOM, true)
+        lxManager.close(BuiltinUrlSources.CUSTOM)
         refreshSettings()
-        message = "自定义脚本已导入（${LxScript.parseMeta(cleaned).displayName()}）"
+        message = "自定义脚本已导入并作为独立音源启用（${LxScript.parseMeta(cleaned).displayName()}）"
         return null
     }
 
@@ -523,11 +564,10 @@ internal class MusicAppState(context: Context) {
     fun clearCustomScript() {
         if (settings.lxCustomScript.isBlank()) return
         settings.lxCustomScript = ""
-        settings.lxUseCustom = false
-        lxUseCustom = false
-        lxManager.close()
+        settings.setSourceEnabled(BuiltinUrlSources.CUSTOM, true)
+        lxManager.close(BuiltinUrlSources.CUSTOM)
         refreshSettings()
-        message = "已清除自定义脚本，恢复使用内置脚本"
+        message = "已清除自定义脚本"
     }
 
     fun importLxFromUrl(url: String) {
@@ -559,13 +599,9 @@ internal class MusicAppState(context: Context) {
     }
 
     fun reloadLxNow() {
-        lxManager.close()
-        val runtime = runCatching { lxManager.current() }.getOrNull()
+        lxManager.closeAll()
         refreshSettings()
-        message = when {
-            runtime == null -> "LX 脚本未启用或初始化失败"
-            else -> "LX 运行时已重建"
-        }
+        message = "LX 运行时已重置，下次取链时重新加载"
     }
 
     fun providerSummary(platform: Platform): String {

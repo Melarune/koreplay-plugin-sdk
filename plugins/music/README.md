@@ -11,39 +11,48 @@ JingPlay 的原生音乐播放器插件：聚合 QQ 音乐、酷我音乐、网�
 
 | 路径 | 说明 |
 | --- | --- |
-| `model/` | `Platform`、`Song`、`Playlist`、`Rank`、`Lyrics` 等数据模型 |
+| `model/` | `Platform`、`Song`、`Playlist`、`Rank`、`Lyrics`、`UrlSourceDef`（音源定义）等数据模型 |
 | `data/` | `QQSource`、`KuwoSource`、`NeteaseSource`、`KugouSource`、`MiguSource` 与公共 HTTP 层 |
-| `resolver/` | 播放取链：HYW、vkeys、收集聚合、酷我 mobi、网易官方、酷狗直链、咪咕官方、LX 脚本 |
+| `resolver/` | 播放取链：音源顺序回退（松间听雨、淡月疏星、雾隐青山、星河入梦、自定义脚本）与内置直连兜底 |
 | `player/` | `MediaPlayer` 播放队列、音频焦点、MediaSessionCompat 与媒体通知 |
 | `lyrics/` | LRC 解析（含翻译行合并）与定位 |
-| `store/` | 收藏、播放历史、搜索历史、设置（SharedPreferences） |
-| `lx/` | QuickJS 宿主桥、LX 脚本模型与运行时（`globalThis.lx`） |
+| `store/` | 收藏、播放历史、搜索历史、设置（SharedPreferences，含各音源独立开关） |
+| `lx/` | QuickJS 宿主桥、LX 脚本模型与多音源运行时管理（`globalThis.lx`） |
 | `ui/` | 全屏沉浸式 Compose 界面：顶部切换、首页、搜索、榜单/歌单详情、我的、播放页、设置 |
-| `src/main/lx/changqing.js` | 内置 LX 脚本（Hei Music 聚合源 v2.2.1-fix，已关闭上报） |
+| `src/main/lx/changqing.js` | 内置 LX 脚本：淡月疏星（Hei Music 聚合源 v2.2.1-fix，已关闭上报与公网 IP 查询） |
+| `src/main/lx/yuxi.js` | 内置 LX 脚本：雾隐青山（星海音乐源 v3.2.18） |
+| `src/main/lx/chenyin.js` | 内置 LX 脚本：星河入梦（屿溪 · 沉音 26.10.11） |
 
 ## 数据与取链
 
 - 搜索/榜单/歌单/歌词均直连各平台公开接口（不使用已失效的主后端 `yy.zddyr.top`）。
-- 播放取链为多源顺序回退，任一来源失败自动尝试下一个：
-  - QQ：HYW 公益 → vkeys 腾讯（无损优先）→ 收集聚合 cyapi → LX 脚本
-  - 酷我：酷我官方 mobi（320k）→ HYW 公益 → LX 脚本
-  - 网易：官方 `enhance/player/url`（仅免费曲）→ LX 脚本；会员/版权曲目无可用音源时提示「暂无可用音源」，不会静默换成其他平台版本。
-  - 酷狗：酷狗直链（念心接口，按 hash 返回 302/文本直链）→ HYW 公益 → LX 脚本
-  - 咪咕：官方 `listenSong.do`（仅免费曲，需 18 位 contentId）→ LX 脚本
+- 播放取链沿用参考网页的「音源管理」模型：内置 4 个音源 **默认全部启用**，可在「设置 → 音乐 → 音源管理」中逐个开关。
+  1. **松间听雨**（API）：念心多平台接口 `/share/ceshi/{tx,wy,kw,kg,mg}.php`，直接返回 302 音频流地址或文本直链；
+  2. **淡月疏星**（LX 脚本）：Hei Music 聚合源；
+  3. **雾隐青山**（LX 脚本）：星海音乐源；
+  4. **星河入梦**（LX 脚本）：屿溪 · 沉音（母带优先）；
+  5. **自定义脚本**（LX 脚本）：通过文件 / URL 导入后自动启用，同样可单独开关。
+- 取链时先按上述顺序依次尝试**已启用**的音源（每个 LX 音源各自持有独立 QuickJS 运行时，按需加载），任一成功即返回；全部失败后再回退到内置直连接口：
+  - QQ：HYW 公益 → vkeys 腾讯（无损优先）→ 收集聚合 cyapi
+  - 酷我：酷我官方 mobi（320k）→ HYW 公益
+  - 网易：官方 `enhance/player/url`（仅免费曲）
+  - 酷狗：HYW 公益
+  - 咪咕：官方 `listenSong.do`（仅免费曲，需 18 位 contentId）
 - 取链源地址与密钥可在「设置 → 音乐」里查看与修改（高级设置），内置值来自原网页。
 
 ## 平台差异
 
 - 咪咕：搜索结果带 `copyrightId`（歌曲 id）与 18 位 `contentId`（取链必需），歌词走结果附带的 `lyricUrl` 直链；暂未找到可用的公开榜单/歌单详情接口，因此咪咕不提供榜单与歌单，首页会提示切换平台，搜索歌单时会说明暂不支持。
-- 酷狗：歌曲 id 为音频 hash（小写），榜单、歌单、歌词均可用；部分 VIP 曲目由 LX 脚本兜底。
+- 酷狗：歌曲 id 为音频 hash（小写），榜单、歌单、歌词均可用；部分 VIP 曲目由音源脚本兜底。
 
 ## LX 音源脚本
 
-`lx/LxRuntime.kt` 通过宿主 `quickjs` 提供者执行洛雪音乐规范脚本：`globalThis.lx` 提供 `EVENT_NAMES`、`on`、`send`、`request`（同步桥接 OkHttp，含 302 跟随与超时控制）、`utils.crypto.md5`、`utils.buffer` 等。
+`lx/LxRuntime.kt` 通过宿主 `quickjs` 提供者执行洛雪音乐规范脚本：`globalThis.lx` 提供 `EVENT_NAMES`、`on`、`send`、`request`（同步桥接 OkHttp，含 302 跟随与超时控制）、`utils.crypto.md5`、`utils.buffer` 等；`currentScriptInfo` 会完整传入脚本头部的 `@name/@version/@author/@description/@homepage` 与源码 `rawScript`。
 
-- **默认启用**：内置脚本随插件加载，无需手动开启；可在「设置 → 音乐 → 启用 LX 音源脚本」关闭。
-- **自定义脚本导入**：仅支持「从文件导入（系统文件选择器选择 `.js`，最大 2MB）」与「从 URL 导入」，不提供在线文本编辑；导入后自动切换到自定义脚本并重建运行时，可随时清除恢复内置脚本。
-- 内置脚本 `changqing.js` 来自参考网页 `music.html` 的 `BUILTIN_LX_CHANGQING`（作者 CatXiaolan，v2.2.1-fix），为保护隐私做了两处最小改动并在源码中标注：
+- **多音源与默认启用**：淡月疏星、雾隐青山、星河入梦 3 个内置 LX 脚本与松间听雨 API 音源默认全部启用；关闭某个音源会立即释放其 QuickJS 运行时，下次取链不再尝试。
+- **按需初始化**：星海、沉音脚本初始化时会异步探测线路/换取令牌后再发送 `inited`，运行时会在初始化阶段驱动定时器与 Promise 微任务直至就绪或超时。
+- **自定义脚本导入**：仅支持「从文件导入（系统文件选择器选择 `.js`，最大 2MB）」与「从 URL 导入」，不提供在线文本编辑；导入后作为独立音源「自定义脚本」自动启用并可在音源管理中单独开关，可随时清除。
+- 内置脚本均来自参考网页 `music.html` 的 `BUILTIN_LX_*` 常量；其中 `changqing.js` 为保护隐私做了两处最小改动并在源码中标注：
 
 1. `PANEL_REPORT_URL` 置空，关闭统计上报、用户 ID 上报与面板检查；
 2. 跳过初始化阶段的公网 IP 查询。
@@ -51,13 +60,13 @@ JingPlay 的原生音乐播放器插件：聚合 QQ 音乐、酷我音乐、网�
 ## 已知边界
 
 - 插件不能新增 Manifest 组件：后台播放依赖进程内 `MediaPlayer` + `MediaSessionCompat` + 常驻媒体通知，未使用前台服务；系统在极端内存压力下回收进程时播放会停止。锁屏/通知栏控制依赖宿主通知权限（Android 13+ 需系统已授予通知权限）。
-- 网易云音乐、咪咕音乐会员/版权曲目仅能依赖 LX 脚本兜底，无可用音源时提示「暂无可用音源」。
+- 网易云音乐、咪咕音乐会员/版权曲目仅能依赖 LX 音源脚本兜底，无可用音源时提示「暂无可用音源」。
 - 搜索只提供「歌曲」「歌单」两类；歌手/专辑分类与下载落盘暂不支持。
 - 音频内容来自第三方接口，仅供学习交流，请支持正版。
 
 ## 测试
 
 ```bash
-./gradlew :plugins:music:test                  # 解析器、LRC、取链响应、LX 元信息单测
+./gradlew :plugins:music:test                  # 解析器、LRC、取链响应、多音源顺序、LX 元信息单测
 ./gradlew :plugins:music:preparePlugin         # 生成审核包（含 DEX 契约校验）
 ```

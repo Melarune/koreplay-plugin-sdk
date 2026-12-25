@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.mobile.ext.music.resolver
 
+import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
@@ -14,10 +15,14 @@ internal fun interface LxUrlFetcher {
     suspend fun fetch(platform: Platform, song: Song, quality: String): String?
 }
 
-/** 按平台顺序回退多个取链源；任一来源成功即返回，全部失败抛出「暂无可用音源」。 */
+/**
+ * 按音源顺序回退取链：先依次尝试已启用的音源（松间听雨 / 淡月疏星 / 雾隐青山 / 星河入梦 / 自定义脚本），
+ * 再回退到内置直连接口（HYW、vkeys、收集聚合、酷我 mobi、网易官方、咪咕官方）。
+ * 任一来源成功即返回，全部失败抛出「暂无可用音源」。
+ */
 internal class UrlResolver(
     private val configProvider: () -> ResolverConfig,
-    private val lxFetcher: LxUrlFetcher? = null,
+    private val lxFetchers: Map<String, LxUrlFetcher> = emptyMap(),
 ) {
     suspend fun resolve(song: Song, quality: Quality): ResolvedAudio {
         val providers = providersFor(song.platform, configProvider())
@@ -35,41 +40,26 @@ internal class UrlResolver(
         throw SourceException("暂无可用音源", lastError)
     }
 
-    /** 当前配置下各平台的取链顺序（用于界面提示与单测断言）。 */
-    fun providerNames(platform: Platform, config: ResolverConfig = configProvider()): List<String> {
-        return buildList {
-            when (platform) {
-                Platform.QQ -> {
-                    add("HYW公益")
-                    add("vkeys")
-                    add("收集聚合")
-                    if (lxFetcher != null) add("LX脚本")
-                }
-                Platform.KUWO -> {
-                    add("酷我官方")
-                    add("HYW公益")
-                    if (lxFetcher != null) add("LX脚本")
-                }
-                Platform.NETEASE -> {
-                    if (config.wyOfficial) add("网易官方")
-                    if (lxFetcher != null) add("LX脚本")
-                }
-                Platform.KUGOU -> {
-                    add("酷狗直链")
-                    add("HYW公益")
-                    if (lxFetcher != null) add("LX脚本")
-                }
-                Platform.MIGU -> {
-                    add("咪咕官方")
-                    if (lxFetcher != null) add("LX脚本")
-                }
-            }
-        }
-    }
+    /** 当前配置下各平台实际的取链顺序（用于界面提示与单测断言）。 */
+    fun providerNames(platform: Platform, config: ResolverConfig = configProvider()): List<String> =
+        providersFor(platform, config).map { it.name }
 
     private fun providersFor(platform: Platform, config: ResolverConfig): List<AudioProvider> {
-        val hyw = HywProvider(config.hywApi, config.hywKey)
         val list = mutableListOf<AudioProvider>()
+
+        // 1. 可开关音源：参考网页内置的 4 个音源 + 自定义导入脚本，按固定顺序尝试
+        BuiltinUrlSources.all.forEach { def ->
+            if (def.id !in config.enabledSources) return@forEach
+            if (!def.supports(platform)) return@forEach
+            if (def.id == BuiltinUrlSources.NIANXIN) {
+                list += NianxinProvider()
+            } else {
+                lxFetchers[def.id]?.let { list += LxProvider(def.name, platform, it) }
+            }
+        }
+
+        // 2. 内置直连兜底（高级取链配置可改地址/密钥）
+        val hyw = HywProvider(config.hywApi, config.hywKey)
         when (platform) {
             Platform.QQ -> {
                 list += hyw
@@ -84,28 +74,22 @@ internal class UrlResolver(
                 if (config.wyOfficial) list += NeteaseOfficialProvider()
             }
             Platform.KUGOU -> {
-                list += KugouNianxinProvider()
                 list += hyw
             }
             Platform.MIGU -> {
                 list += MiguOfficialProvider()
             }
         }
-        val fetcher = lxFetcher
-        if (fetcher != null) {
-            list += LxProvider(platform, fetcher)
-        }
         return list
     }
 }
 
-/** 把 LX 脚本结果包装成普通 AudioProvider。 */
+/** 把 LX 脚本结果包装成普通 AudioProvider，provider 名称即音源名称。 */
 internal class LxProvider(
+    override val name: String,
     private val platform: Platform,
     private val fetcher: LxUrlFetcher,
 ) : AudioProvider {
-    override val name: String = "LX脚本"
-
     override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? {
         val url = fetcher.fetch(platform, song, quality.key)?.trim().orEmpty()
         if (url.isBlank()) return null

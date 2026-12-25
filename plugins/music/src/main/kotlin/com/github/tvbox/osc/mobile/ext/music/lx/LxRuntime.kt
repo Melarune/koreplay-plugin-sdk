@@ -130,10 +130,15 @@ internal class LxRuntime(
                     "version" to meta.version,
                     "author" to meta.author,
                     "description" to meta.description,
+                    "homepage" to meta.homepage,
+                    "rawScript" to scriptCode,
                 ),
             )
             ctx.evaluate("__jlx.setInfo(${jsString(infoJson)})", "jlx-info.js")
             ctx.evaluate(scriptCode, "lx-script.js")
+            // 部分脚本（星海、沉音）初始化时会异步探测线路/换取令牌，之后才发送 inited；
+            // 这里驱动定时器与 Promise 微任务直至就绪或超时。
+            settleOnJsThread(ctx)
             lastError = null
             appendLog("info", "LX 脚本已执行：${meta.displayName()}")
             true
@@ -221,6 +226,19 @@ internal class LxRuntime(
                 }
             }
             else -> appendLog("info", "send($event)")
+        }
+    }
+
+    /** 初始化后的收尾驱动：等待脚本异步完成 inited（拿到 sources）或超时。 */
+    private fun settleOnJsThread(ctx: QuickJSContext) {
+        if (sources.isNotEmpty()) return
+        val deadline = System.currentTimeMillis() + INIT_SETTLE_MS
+        while (sources.isEmpty() && !closed && System.currentTimeMillis() < deadline) {
+            Thread.sleep(15L)
+            safeEvaluate(ctx, "__jlx.tick()", "jlx-settle.js")
+        }
+        if (sources.isEmpty() && !closed) {
+            appendLog("warn", "LX 脚本未在 ${INIT_SETTLE_MS}ms 内完成初始化")
         }
     }
 
@@ -341,6 +359,7 @@ internal class LxRuntime(
 
     companion object {
         private const val INIT_TIMEOUT_MS = 15_000L
+        private const val INIT_SETTLE_MS = 4_000L
         private const val CALL_TIMEOUT_MS = 20_000L
         private const val MAX_LOGS = 120
     }

@@ -1,14 +1,16 @@
 package com.github.tvbox.osc.mobile.ext.music
 
+import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
+import com.github.tvbox.osc.mobile.ext.music.model.Song
 import com.github.tvbox.osc.mobile.ext.music.resolver.CyapiProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.HywProvider
-import com.github.tvbox.osc.mobile.ext.music.resolver.KugouNianxinProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.KuwoMobiProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.LxUrlFetcher
 import com.github.tvbox.osc.mobile.ext.music.resolver.MiguOfficialProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.NeteaseOfficialProvider
+import com.github.tvbox.osc.mobile.ext.music.resolver.NianxinProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.UrlResolver
 import com.github.tvbox.osc.mobile.ext.music.resolver.VkeysProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.normalizeQualityKey
@@ -101,15 +103,23 @@ class ResolverTest {
     }
 
     @Test
-    fun kugouNianxinProviderParsesLocationAndQuality() {
-        val provider = KugouNianxinProvider()
+    fun nianxinProviderParsesLocationQualityAndCandidates() {
+        val provider = NianxinProvider()
         val high = provider.parse("https://car-er.kuwo.cn/x/resource/30106/trackmedia/M800003hHrGg3UTast.mp3", Quality.HIGH)
         assertNotNull(high)
         assertEquals("320k", high?.quality)
-        assertEquals("酷狗直链", high?.provider)
+        assertEquals("松间听雨", high?.provider)
         assertEquals("flac", provider.parse("https://car-er.kuwo.cn/x/lx/resource/a1/F000003hHrGg3UTast_1.flac", Quality.LOSSLESS)?.quality)
         assertNull(provider.parse("None", Quality.HIGH))
+        assertNull(provider.parse("", Quality.HIGH))
         assertNull(provider.parse("""{"code":500,"message":"fail"}""", Quality.HIGH))
+
+        val kg = Song(Platform.KUGOU, "C41E80A18D1448FA47086372999C7F43", "海阔天空", "BEYOND")
+        assertEquals(listOf("c41e80a18d1448fa47086372999c7f43"), provider.idCandidates(kg))
+        val mg = Song(Platform.MIGU, "6005751R9TE", "海阔天空", "Beyond", contentId = "600914000002771266")
+        assertEquals(listOf("600914000002771266", "6005751R9TE"), provider.idCandidates(mg))
+        val qq = Song(Platform.QQ, "0039MnYb0qxYhV", "晴天", "周杰伦")
+        assertEquals(listOf("0039MnYb0qxYhV"), provider.idCandidates(qq))
     }
 
     @Test
@@ -125,28 +135,51 @@ class ResolverTest {
 
     @Test
     fun providerOrderMatchesDocumentedFallback() {
+        // 默认四个内置音源全部启用，但未注入 LX 运行时：只剩松间听雨（API）与内置直连兜底
         val resolver = UrlResolver({ ResolverConfig() })
-        assertEquals(listOf("HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ))
-        assertEquals(listOf("酷我官方", "HYW公益"), resolver.providerNames(Platform.KUWO))
-        assertEquals(listOf("网易官方"), resolver.providerNames(Platform.NETEASE))
-        assertEquals(listOf("酷狗直链", "HYW公益"), resolver.providerNames(Platform.KUGOU))
-        assertEquals(listOf("咪咕官方"), resolver.providerNames(Platform.MIGU))
-        assertEquals(emptyList<String>(), resolver.providerNames(Platform.NETEASE, ResolverConfig(wyOfficial = false)))
+        assertEquals(listOf("松间听雨", "HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ))
+        assertEquals(listOf("松间听雨", "酷我官方", "HYW公益"), resolver.providerNames(Platform.KUWO))
+        assertEquals(listOf("松间听雨", "网易官方"), resolver.providerNames(Platform.NETEASE))
+        assertEquals(listOf("松间听雨", "HYW公益"), resolver.providerNames(Platform.KUGOU))
+        assertEquals(listOf("松间听雨", "咪咕官方"), resolver.providerNames(Platform.MIGU))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.NETEASE, ResolverConfig(wyOfficial = false)))
+
+        // 全部音源关闭时仅剩内置直连兜底
+        val legacyOnly = ResolverConfig(enabledSources = emptySet())
+        assertEquals(listOf("HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ, legacyOnly))
+        assertEquals(listOf("酷我官方", "HYW公益"), resolver.providerNames(Platform.KUWO, legacyOnly))
+        assertEquals(listOf("网易官方"), resolver.providerNames(Platform.NETEASE, legacyOnly))
+        assertEquals(listOf("HYW公益"), resolver.providerNames(Platform.KUGOU, legacyOnly))
+        assertEquals(listOf("咪咕官方"), resolver.providerNames(Platform.MIGU, legacyOnly))
     }
 
     @Test
-    fun lxProviderIsAppendedLastWhenFetcherProvided() {
-        val fetcher = LxUrlFetcher { _, _, _ -> null }
-        val resolver = UrlResolver({ ResolverConfig() }, fetcher)
-        val qq = resolver.providerNames(Platform.QQ)
-        assertEquals("LX脚本", qq.last())
-        assertEquals(4, qq.size)
-        assertEquals("LX脚本", resolver.providerNames(Platform.KUWO).last())
-        assertEquals("LX脚本", resolver.providerNames(Platform.NETEASE).last())
-        val kugou = resolver.providerNames(Platform.KUGOU)
-        assertEquals(listOf("酷狗直链", "HYW公益", "LX脚本"), kugou)
-        assertEquals(listOf("咪咕官方", "LX脚本"), resolver.providerNames(Platform.MIGU))
-        assertFalse(resolver.providerNames(Platform.QQ).contains("网易官方"))
-        assertTrue(resolver.providerNames(Platform.NETEASE).size == 2)
+    fun enabledSourcesAreAppendedBeforeLegacyFallbackAndCanBeToggled() {
+        val fetchers = listOf(
+            BuiltinUrlSources.CHANGQING,
+            BuiltinUrlSources.YUXI,
+            BuiltinUrlSources.CX,
+            BuiltinUrlSources.CUSTOM,
+        ).associateWith { LxUrlFetcher { _, _, _ -> null } }
+        val resolver = UrlResolver({ ResolverConfig() }, fetchers)
+        val allOn = ResolverConfig(enabledSources = BuiltinUrlSources.defaultEnabledIds + BuiltinUrlSources.CUSTOM)
+
+        val qq = resolver.providerNames(Platform.QQ, allOn)
+        assertEquals(
+            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "HYW公益", "vkeys", "收集聚合"),
+            qq,
+        )
+        assertEquals(
+            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "咪咕官方"),
+            resolver.providerNames(Platform.MIGU, allOn),
+        )
+
+        // 单独关闭松间听雨与星河入梦后，不再出现在任何平台的取链顺序中
+        val partial = ResolverConfig(enabledSources = setOf(BuiltinUrlSources.CHANGQING, BuiltinUrlSources.YUXI))
+        val partialQq = resolver.providerNames(Platform.QQ, partial)
+        assertEquals(listOf("淡月疏星", "雾隐青山", "HYW公益", "vkeys", "收集聚合"), partialQq)
+        assertFalse(partialQq.contains("松间听雨"))
+        assertFalse(partialQq.contains("星河入梦"))
+        assertFalse(resolver.providerNames(Platform.NETEASE, partial).contains("松间听雨"))
     }
 }

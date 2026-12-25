@@ -5,24 +5,35 @@ dependencies {
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
 
-// 内置 LX 音源脚本（Hei Music 聚合源的去上报副本）随插件 DEX 一起分发，
-// 以 GZIP + Base64 常量嵌入生成的 Java 类，运行期解码。
-def lxSource = layout.projectDirectory.file('src/main/lx/changqing.js')
+// 内置 LX 音源脚本随插件 DEX 一起分发，以 GZIP + Base64 常量嵌入生成的 Java 类，运行期解码。
+// - changqing.js：淡月疏星（Hei Music 聚合源，去掉上报与公网 IP 查询的副本）
+// - yuxi.js：雾隐青山（星海音乐源）
+// - chenyin.js：星河入梦（屿溪 · 沉音）
+def lxSources = [
+    changqing: layout.projectDirectory.file('src/main/lx/changqing.js'),
+    yuxi     : layout.projectDirectory.file('src/main/lx/yuxi.js'),
+    chenyin  : layout.projectDirectory.file('src/main/lx/chenyin.js'),
+]
 def lxGenerated = layout.buildDirectory.dir('generated/source/lx')
 def generateBuiltinLx = tasks.register('generateBuiltinLxScript') {
-    inputs.file(lxSource)
+    inputs.files(lxSources.values())
     outputs.dir(lxGenerated)
     doLast {
+        def encode = { File file ->
+            def compressed = new ByteArrayOutputStream()
+            new java.util.zip.GZIPOutputStream(compressed).withCloseable { it.write(file.bytes) }
+            return compressed.toByteArray().encodeBase64().toString()
+        }
         def output = lxGenerated.get().file('com/github/tvbox/osc/mobile/ext/music/lx/BuiltinLxScript.java').asFile
         output.parentFile.mkdirs()
-        def raw = lxSource.asFile.bytes
-        def compressed = new ByteArrayOutputStream()
-        new java.util.zip.GZIPOutputStream(compressed).withCloseable { it.write(raw) }
-        def encoded = compressed.toByteArray().encodeBase64().toString()
+        def fields = lxSources.collect { name, provider ->
+            def key = name.toUpperCase() + '_GZIP_BASE64'
+            "    static final String ${key} = ${groovy.json.JsonOutput.toJson(encode(provider.asFile))};"
+        }.join('\n')
         output.setText("""package com.github.tvbox.osc.mobile.ext.music.lx;
 final class BuiltinLxScript {
     private BuiltinLxScript() {}
-    static final String CODE_GZIP_BASE64 = ${groovy.json.JsonOutput.toJson(encoded)};
+${fields}
 }
 """, 'UTF-8')
     }

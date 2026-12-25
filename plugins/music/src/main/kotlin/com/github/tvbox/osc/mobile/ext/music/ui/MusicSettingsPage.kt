@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
@@ -114,47 +115,83 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                 }
 
                 item {
-                    SettingsGroup("LX 音源脚本") {
-                        SettingsSwitchRow(
-                            title = "启用 LX 音源脚本",
-                            subtitle = "使用宿主 QuickJS 执行洛雪音乐规范脚本，作为多源取链的最后回退（默认启用）",
-                            checked = state.lxEnabled,
-                            onCheckedChange = { state.updateLxEnabled(it) },
+                    SettingsGroup("音源管理") {
+                        Text(
+                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时按「松间听雨 → 淡月疏星 → 雾隐青山 → 星河入梦 → 自定义脚本」顺序尝试，失败自动回退到下一个。",
+                            color = palette.secondary,
+                            fontSize = MusicTokens.Footnote,
+                            lineHeight = 17.sp,
                         )
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MusicSelectPill("内置脚本", !state.lxUseCustom, { state.updateLxCustom(false) })
-                            MusicSelectPill("自定义脚本", state.lxUseCustom, { state.updateLxCustom(true) })
-                            Spacer(Modifier.weight(1f))
-                            MusicPillButton("重建运行时", onClick = { state.reloadLxNow() }, filled = false, height = 32.dp)
+                        Spacer(Modifier.height(8.dp))
+                        state.audioSources.forEachIndexed { index, source ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            source.name,
+                                            color = if (source.hasScript) palette.label else palette.tertiary,
+                                            fontSize = MusicTokens.Body,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        MusicTag(source.kindLabel, color = if (source.custom) palette.secondary else null)
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        "${source.platformsLabel} · ${source.detail}",
+                                        color = palette.secondary,
+                                        fontSize = MusicTokens.Tiny,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "${source.description} · ${source.status}",
+                                        color = palette.tertiary,
+                                        fontSize = MusicTokens.Tiny,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Switch(
+                                    checked = source.enabled && source.hasScript,
+                                    onCheckedChange = { state.updateSourceEnabled(source.id, it) },
+                                    enabled = source.hasScript,
+                                )
+                            }
+                            if (index != state.audioSources.lastIndex) MusicDivider()
                         }
                         Spacer(Modifier.height(8.dp))
-                        MusicCard(Modifier.fillMaxWidth()) {
-                            Column {
+                        MusicDivider()
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
                                 Text("运行状态：${state.lxStatusText.ifBlank { "未检查" }}", color = palette.label, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "内置脚本为 Hei Music 聚合源（已关闭统计上报与公网 IP 查询），默认启用并自动加载；自定义脚本：${state.lxCustomName.ifBlank { "未导入" }}。",
-                                    color = palette.secondary,
-                                    fontSize = MusicTokens.Tiny,
-                                )
-                                if (state.lxLogs.isNotEmpty()) {
-                                    Spacer(Modifier.height(8.dp))
-                                    MusicDivider()
-                                    Spacer(Modifier.height(8.dp))
-                                    state.lxLogs.forEach { log ->
-                                        Text(log, color = palette.tertiary, fontSize = MusicTokens.Tiny, maxLines = 2)
-                                    }
-                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text("LX 运行时在首次取链时按需加载，关闭音源会立即释放对应运行时。", color = palette.tertiary, fontSize = MusicTokens.Tiny)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            MusicPillButton("重建运行时", onClick = { state.reloadLxNow() }, filled = false, height = 32.dp)
+                        }
+                        if (state.lxLogs.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            MusicDivider()
+                            Spacer(Modifier.height(8.dp))
+                            state.lxLogs.forEach { log ->
+                                Text(log, color = palette.tertiary, fontSize = MusicTokens.Tiny, maxLines = 2)
                             }
                         }
                     }
                 }
 
                 item {
-                    SettingsGroup("LX 源脚本导入") {
+                    SettingsGroup("导入 LX 脚本") {
                         Text(
-                            "支持导入洛雪音乐规范（LX）的 .js 音源脚本（最大 2MB），导入后自动切换到自定义脚本并重建运行时；脚本仅保存在本机。",
+                            "支持导入洛雪音乐规范（LX）的 .js 脚本（最大 2MB），导入后作为「自定义脚本」独立音源启用，可在上方音源管理中单独开关；脚本仅保存在本机，不提供在线编辑。",
                             color = palette.secondary,
                             fontSize = MusicTokens.Footnote,
                             lineHeight = 17.sp,
@@ -211,8 +248,8 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text("自定义取链源地址与密钥", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
-                                Text("内置值来自原参考网页，可在此替换为自己部署的接口", color = palette.secondary, fontSize = MusicTokens.Tiny)
+                                Text("内置直连兜底接口", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
+                                Text("启用的音源全部失败后才会尝试以下接口；内置值来自原参考网页，可替换为自己部署的接口", color = palette.secondary, fontSize = MusicTokens.Tiny)
                             }
                             Text(if (showAdvanced) "收起" else "展开", color = palette.accent, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
                         }
@@ -230,7 +267,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                             Spacer(Modifier.height(10.dp))
                             SettingsSwitchRow(
                                 title = "网易云官方取链",
-                                subtitle = "仅免费曲目可用；关闭后网易云只走 LX 脚本",
+                                subtitle = "仅免费曲目可用；关闭后网易云不再尝试内置直连兜底",
                                 checked = state.wyOfficial,
                                 onCheckedChange = { state.updateWyOfficial(it) },
                             )
