@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.github.tvbox.osc.mobile.ext.music.data.Http
 import com.github.tvbox.osc.mobile.ext.music.data.MusicRepository
+import com.github.tvbox.osc.mobile.ext.music.lx.ImportedLxScript
+import com.github.tvbox.osc.mobile.ext.music.lx.ImportedLxScripts
 import com.github.tvbox.osc.mobile.ext.music.lx.LxRuntimeManager
 import com.github.tvbox.osc.mobile.ext.music.lx.LxScript
 import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
@@ -151,12 +153,17 @@ internal class MusicAppState(context: Context) {
         private set
     var lxStatusText by mutableStateOf("")
         private set
-    var lxCustomName by mutableStateOf("")
+    var importedScripts by mutableStateOf<List<ImportedLxScript>>(emptyList())
         private set
     var lxLogs by mutableStateOf<List<String>>(emptyList())
         private set
     var lxImportBusy by mutableStateOf(false)
         private set
+
+    init {
+        // 后台预热 LX 运行时，避免首次点播时才加载脚本造成等待
+        scope.launch { runCatching { lxManager.prewarm() } }
+    }
 
     fun consumeMessage() {
         message = null
@@ -431,9 +438,9 @@ internal class MusicAppState(context: Context) {
         quality = settings.quality
         mediaSessionEnabled = settings.mediaSessionEnabled
         wyOfficial = settings.wyOfficial
-        lxCustomName = settings.lxCustomScript.takeIf { it.isNotBlank() }?.let { LxScript.parseMeta(it).displayName() }.orEmpty()
+        importedScripts = settings.importedScripts()
         audioSources = buildAudioSources()
-        val enabledCount = audioSources.count { it.enabled && (!it.custom || it.hasScript) }
+        val enabledCount = audioSources.count { it.enabled && it.hasScript }
         val lxRunning = audioSources.count { it.enabled && it.hasScript && it.status == "运行中" }
         lxStatusText = "已启用 $enabledCount 个音源" + if (lxRunning > 0) "（$lxRunning 个 LX 运行时运行中）" else ""
         lxLogs = lxManager.logsSnapshot()
@@ -442,40 +449,45 @@ internal class MusicAppState(context: Context) {
         }
     }
 
-    private fun buildAudioSources(): List<AudioSourceUiState> = BuiltinUrlSources.all.map { def ->
-        val isCustom = def.id == BuiltinUrlSources.CUSTOM
-        val hasScript = if (isCustom) settings.lxCustomScript.isNotBlank() else true
-        val switchOn = settings.isSourceEnabled(def.id)
-        val detail = when {
-            def.kind == UrlSourceKind.API -> "念心多平台接口，无需脚本"
-            isCustom -> if (hasScript) lxManager.scriptDisplayName(def.id) else "未导入脚本"
-            else -> lxManager.scriptDisplayName(def.id)
+    private fun buildAudioSources(): List<AudioSourceUiState> {
+        val imported = settings.importedScripts()
+        val defs = BuiltinUrlSources.builtin + ImportedLxScripts.sourceDefs(imported)
+        return defs.map { def ->
+            val isCustom = !def.builtin
+            val script = if (isCustom) imported.firstOrNull { it.id == def.id } else null
+            val hasScript = if (isCustom) !script?.code.isNullOrBlank() else true
+            val switchOn = settings.isSourceEnabled(def.id)
+            val detail = when {
+                def.kind == UrlSourceKind.API -> "念心多平台接口，无需脚本"
+                isCustom -> script?.displayName().orEmpty().ifBlank { "未导入脚本" }
+                else -> lxManager.scriptDisplayName(def.id)
+            }
+            val status = when {
+                !hasScript -> "未导入脚本"
+                !switchOn -> "未启用"
+                def.kind == UrlSourceKind.API -> "已启用"
+                else -> lxManager.statusText(def.id)
+            }
+            AudioSourceUiState(
+                id = def.id,
+                name = def.name,
+                kindLabel = def.kind.label,
+                platformsLabel = def.platformsLabel(),
+                description = def.description,
+                detail = detail,
+                enabled = switchOn,
+                status = status,
+                builtin = def.builtin,
+                custom = isCustom,
+                hasScript = hasScript,
+            )
         }
-        val status = when {
-            !hasScript -> "未导入脚本"
-            !switchOn -> "未启用"
-            def.kind == UrlSourceKind.API -> "已启用"
-            else -> lxManager.statusText(def.id)
-        }
-        AudioSourceUiState(
-            id = def.id,
-            name = def.name,
-            kindLabel = def.kind.label,
-            platformsLabel = def.platformsLabel(),
-            description = def.description,
-            detail = detail,
-            enabled = switchOn,
-            status = status,
-            builtin = def.builtin,
-            custom = isCustom,
-            hasScript = hasScript,
-        )
     }
 
     /** 已启用音源数量摘要（用于设置入口与我的页副标题）。 */
     fun sourcesSummary(): String {
         val list = audioSources.ifEmpty { buildAudioSources() }
-        val enabled = list.count { it.enabled && (!it.custom || it.hasScript) }
+        val enabled = list.count { it.enabled && it.hasScript }
         return "已启用 $enabled/${list.size} 个音源"
     }
 
@@ -503,11 +515,16 @@ internal class MusicAppState(context: Context) {
     /** 单独开关一个音源；关闭后该音源不参与取链，对应 LX 运行时会立即释放。 */
     fun updateSourceEnabled(sourceId: String, enabled: Boolean) {
         settings.setSourceEnabled(sourceId, enabled)
-        if (sourceId in LxRuntimeManager.LX_SOURCE_IDS) lxManager.close(sourceId)
+        if (lxManager.isLxSourceId(sourceId)) lxManager.close(sourceId)
         refreshSettings()
-        val name = BuiltinUrlSources.find(sourceId)?.name ?: sourceId
+        val name = sourceName(sourceId)
         message = if (enabled) "已启用音源「$name」" else "已关闭音源「$name」"
     }
+
+    private fun sourceName(sourceId: String): String =
+        BuiltinUrlSources.find(sourceId)?.name
+            ?: settings.importedScripts().firstOrNull { it.id == sourceId }?.displayName()
+            ?: sourceId
 
     fun updateWyOfficial(enabled: Boolean) {
         settings.wyOfficial = enabled
@@ -515,59 +532,83 @@ internal class MusicAppState(context: Context) {
         message = if (enabled) "已开启网易官方取链" else "已关闭网易官方取链"
     }
 
-    fun saveCustomScript(code: String): String? {
+    /** 校验并写入一条导入脚本（调用方负责线程切换）。返回条目；校验失败返回 null。 */
+    private fun importLxScriptInternal(code: String, origin: String, fallbackName: String): ImportedLxScript? {
         val cleaned = code.trim().removePrefix("\uFEFF").trim()
-        val error = LxScript.validate(cleaned)
-        if (error != null) return error
-        settings.lxCustomScript = cleaned
-        settings.setSourceEnabled(BuiltinUrlSources.CUSTOM, true)
-        lxManager.close(BuiltinUrlSources.CUSTOM)
-        refreshSettings()
-        message = "自定义脚本已导入并作为独立音源启用（${LxScript.parseMeta(cleaned).displayName()}）"
-        return null
+        if (LxScript.validate(cleaned) != null) return null
+        val item = settings.upsertImportedScript(cleaned, origin, fallbackName)
+        settings.setSourceEnabled(item.id, true)
+        lxManager.close(item.id)
+        return item
     }
 
-    /** 从系统文件选择器选中的脚本文件导入（UTF-8 文本，最大 2MB）。 */
-    fun importLxFromUri(context: Context, uri: Uri) {
-        if (lxImportBusy) return
+    /** 从系统文件选择器选中的脚本文件导入（支持一次选择多个文件，每个脚本成为独立音源）。 */
+    fun importLxFromUris(context: Context, uris: List<Uri>) {
+        if (uris.isEmpty() || lxImportBusy) return
         lxImportBusy = true
         scope.launch {
-            val result = runCatching {
-                val resolver = context.applicationContext.contentResolver
-                val input = resolver.openInputStream(uri) ?: throw IllegalArgumentException("无法读取所选文件")
-                input.use { stream ->
-                    val buffer = java.io.ByteArrayOutputStream()
-                    val chunk = ByteArray(8 * 1024)
-                    var total = 0
-                    while (true) {
-                        val read = stream.read(chunk)
-                        if (read <= 0) break
-                        total += read
-                        if (total > MAX_LX_SCRIPT_BYTES) throw IllegalArgumentException("脚本文件超过 2MB 限制")
-                        buffer.write(chunk, 0, read)
+            val prepared = ArrayList<Triple<String, String, String>>()
+            val errors = ArrayList<String>()
+            val resolver = context.applicationContext.contentResolver
+            for (uri in uris) {
+                val label = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "所选文件"
+                val result = runCatching {
+                    val input = resolver.openInputStream(uri) ?: throw IllegalArgumentException("无法读取所选文件")
+                    input.use { stream -> readScriptText(stream) }
+                }
+                result.onSuccess { code ->
+                    val cleaned = code.trim().removePrefix("\uFEFF").trim()
+                    val error = LxScript.validate(cleaned)
+                    if (error != null) {
+                        errors.add("$label：$error")
+                    } else {
+                        val baseName = label.substringBeforeLast('.').trim()
+                        prepared.add(Triple(cleaned, label, baseName))
                     }
-                    buffer.toByteArray().toString(Charsets.UTF_8)
+                }.onFailure { error ->
+                    errors.add("$label：${error.message ?: "文件读取失败"}")
                 }
             }
             main.post {
                 lxImportBusy = false
-                result.onSuccess { code ->
-                    val error = saveCustomScript(code)
-                    if (error != null) message = "导入失败：$error"
-                }.onFailure { error ->
-                    message = "导入失败：${error.message ?: "文件读取失败"}"
+                val imported = ArrayList<ImportedLxScript>()
+                prepared.forEach { (code, origin, baseName) ->
+                    importLxScriptInternal(code, origin, baseName)?.let { imported.add(it) }
+                }
+                refreshSettings()
+                message = when {
+                    imported.isNotEmpty() && errors.isEmpty() ->
+                        if (imported.size == 1) "已导入音源「${imported[0].displayName()}」"
+                        else "已导入 ${imported.size} 个音源：${imported.joinToString("、") { it.name }}"
+                    imported.isNotEmpty() -> "已导入 ${imported.size} 个音源，${errors.size} 个失败：${errors.first()}"
+                    errors.isNotEmpty() -> "导入失败：${errors.first()}"
+                    else -> "未导入任何脚本"
                 }
             }
         }
     }
 
-    fun clearCustomScript() {
-        if (settings.lxCustomScript.isBlank()) return
-        settings.lxCustomScript = ""
-        settings.setSourceEnabled(BuiltinUrlSources.CUSTOM, true)
-        lxManager.close(BuiltinUrlSources.CUSTOM)
+    private fun readScriptText(stream: java.io.InputStream): String {
+        val buffer = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = stream.read(chunk)
+            if (read <= 0) break
+            total += read
+            if (total > MAX_LX_SCRIPT_BYTES) throw IllegalArgumentException("脚本文件超过 2MB 限制")
+            buffer.write(chunk, 0, read)
+        }
+        return buffer.toByteArray().toString(Charsets.UTF_8)
+    }
+
+    /** 移除一个导入脚本音源。 */
+    fun removeImportedScript(sourceId: String) {
+        val name = sourceName(sourceId)
+        if (!settings.removeImportedScript(sourceId)) return
+        lxManager.close(sourceId)
         refreshSettings()
-        message = "已清除自定义脚本"
+        message = "已移除音源「$name」"
     }
 
     fun importLxFromUrl(url: String) {
@@ -580,11 +621,20 @@ internal class MusicAppState(context: Context) {
         lxImportBusy = true
         scope.launch {
             val result = runCatching { Http.get(trimmed, timeoutSec = 12) }
+            val host = runCatching { Uri.parse(trimmed).host }.getOrNull().orEmpty().ifBlank { trimmed }
+            val baseName = trimmed.substringBefore('?').substringAfterLast('/').substringBeforeLast('.').takeIf { it.isNotBlank() } ?: ""
             main.post {
                 lxImportBusy = false
                 result.onSuccess { code ->
-                    val error = saveCustomScript(code)
-                    if (error != null) message = "导入失败：$error"
+                    val cleaned = code.trim().removePrefix("\uFEFF").trim()
+                    val error = LxScript.validate(cleaned)
+                    if (error != null) {
+                        message = "导入失败：$error"
+                    } else {
+                        val item = importLxScriptInternal(cleaned, host, baseName)
+                        refreshSettings()
+                        message = if (item != null) "已导入音源「${item.displayName()}」" else "导入失败"
+                    }
                 }.onFailure { error ->
                     message = "导入失败：${error.message ?: "网络异常"}"
                 }

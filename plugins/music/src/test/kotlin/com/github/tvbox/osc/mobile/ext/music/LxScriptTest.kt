@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.mobile.ext.music
 
+import com.github.tvbox.osc.mobile.ext.music.lx.ImportedLxScripts
 import com.github.tvbox.osc.mobile.ext.music.lx.LxPrelude
 import com.github.tvbox.osc.mobile.ext.music.lx.LxScript
 import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
@@ -98,5 +99,51 @@ class LxScriptTest {
         assertTrue(js.contains("lx.utils.crypto.md5"))
         assertTrue(js.contains("setTimeout"))
         assertFalse(js.contains("$"))
+    }
+
+    @Test
+    fun importedScriptsSupportMultipleEntriesAndRoundTrip() {
+        val codeA = """
+            /**
+             * @name 音源甲
+             * @version 1.0
+             */
+            const { EVENT_NAMES, on } = globalThis.lx; on(EVENT_NAMES.request, () => Promise.resolve('a'));
+        """.trimIndent()
+        val codeB = """
+            /**
+             * @name 音源乙
+             * @version 2.0
+             */
+            const { EVENT_NAMES, on } = globalThis.lx; on(EVENT_NAMES.request, () => Promise.resolve('b'));
+        """.trimIndent()
+        val (first, itemA) = ImportedLxScripts.upsert(emptyList(), codeA, "a.js")
+        val (second, itemB) = ImportedLxScripts.upsert(first, codeB, "b.js")
+        assertEquals(2, second.size)
+        assertEquals("音源甲", itemA.name)
+        assertEquals("音源乙", itemB.name)
+        assertTrue(itemA.id.startsWith(ImportedLxScripts.ID_PREFIX))
+        assertTrue(itemA.id != itemB.id)
+        assertTrue(ImportedLxScripts.isImportedId(itemA.id))
+
+        // 同内容再次导入视为更新，不新增条目并保留原位置
+        val (again, updatedA) = ImportedLxScripts.upsert(second, codeA, "a2.js")
+        assertEquals(2, again.size)
+        assertEquals(0, again.indexOfFirst { it.id == itemA.id })
+        assertEquals(itemA.id, updatedA.id)
+        assertEquals("a2.js", updatedA.origin)
+
+        val encoded = ImportedLxScripts.encode(again)
+        val decoded = ImportedLxScripts.decode(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals("音源甲", decoded[0].name)
+        assertEquals("音源乙", decoded[1].name)
+        assertEquals(codeB, decoded[1].code)
+
+        val afterRemove = ImportedLxScripts.remove(decoded, itemA.id)
+        assertEquals(listOf("音源乙"), afterRemove.map { it.name })
+        assertEquals(listOf("音源甲", "音源乙"), ImportedLxScripts.sourceDefs(decoded).map { it.name })
+        assertFalse(ImportedLxScripts.sourceDefs(decoded).first().builtin)
+        assertTrue(ImportedLxScripts.decode("not-json").isEmpty())
     }
 }

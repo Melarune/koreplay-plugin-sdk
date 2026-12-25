@@ -20,13 +20,16 @@ data class UrlSourceDef(
     fun platformsLabel(): String = platforms.joinToString(" / ") { it.label.removeSuffix("音乐") }
 }
 
-/** 参考网页内置的 4 个音源（默认全部启用，可在设置中逐个关闭）与自定义导入脚本。 */
+/**
+ * 参考网页内置的 4 个音源（默认全部启用，可在设置中逐个关闭）。
+ * 导入的自定义 LX 脚本不在此列，由 [com.github.tvbox.osc.mobile.ext.music.lx.ImportedLxScripts] 动态提供，
+ * 每个导入脚本都是独立音源，可单独开关与移除。
+ */
 object BuiltinUrlSources {
     const val NIANXIN = "nianxin"
     const val CHANGQING = "changqing"
     const val YUXI = "yuxi"
     const val CX = "cx"
-    const val CUSTOM = "custom"
 
     val builtin: List<UrlSourceDef> = listOf(
         UrlSourceDef(
@@ -55,19 +58,11 @@ object BuiltinUrlSources {
         ),
     )
 
-    val custom: UrlSourceDef = UrlSourceDef(
-        id = CUSTOM,
-        name = "自定义脚本",
-        kind = UrlSourceKind.LX,
-        description = "通过文件或 URL 导入的 LX 脚本",
-        builtin = false,
-    )
-
-    val all: List<UrlSourceDef> = builtin + custom
-
     val builtinIds: List<String> = builtin.map { it.id }
+
+    val builtinLxIds: List<String> = listOf(CHANGQING, YUXI, CX)
 
     val defaultEnabledIds: Set<String> = builtinIds.toSet()
 
-    fun find(id: String): UrlSourceDef? = all.firstOrNull { it.id == id }
+    fun find(id: String): UrlSourceDef? = builtin.firstOrNull { it.id == id }
 }

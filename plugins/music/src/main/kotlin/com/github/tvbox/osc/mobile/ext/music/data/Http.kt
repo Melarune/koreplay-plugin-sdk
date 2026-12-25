@@ -6,6 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import com.github.tvbox.osc.mobile.ext.music.model.SourceException
 
@@ -16,30 +17,35 @@ internal data class RawResponse(
     val body: String,
 )
 
-/** 插件内共享的 OkHttp 访问层：统一 UA、超时与错误包装。 */
+/** 插件内共享的 OkHttp 访问层：统一 UA、超时与错误包装，连接池复用避免反复 TLS 握手。 */
 internal object Http {
     const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
     private val JSON = MediaType.parse("application/json; charset=utf-8")
     private val FORM = MediaType.parse("application/x-www-form-urlencoded; charset=utf-8")
 
-    private val clients: Map<Int, OkHttpClient> = mapOf(
-        6 to build(6),
-        12 to build(12),
-        20 to build(20),
-    )
-
-    private fun build(timeoutSec: Int): OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
-        .readTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
-        .writeTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
-        .callTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+    /** 基础客户端只负责共享连接池与线程池，具体超时/重定向策略由派生客户端覆写。 */
+    private val baseClient: OkHttpClient = OkHttpClient.Builder()
         .retryOnConnectionFailure(true)
-        .followRedirects(true)
-        .followSslRedirects(true)
         .build()
 
+    private val clientCache = ConcurrentHashMap<String, OkHttpClient>()
+
+    private fun client(timeoutMs: Long, followRedirects: Boolean): OkHttpClient {
+        val key = "$timeoutMs:$followRedirects"
+        return clientCache.getOrPut(key) {
+            baseClient.newBuilder()
+                .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .followRedirects(followRedirects)
+                .followSslRedirects(followRedirects)
+                .build()
+        }
+    }
+
     private fun client(timeoutSec: Int): OkHttpClient =
-        clients[timeoutSec] ?: clients.getValue(12)
+        client(timeoutSec.coerceIn(1, 20) * 1000L, true)
 
     fun url(base: String, params: List<Pair<String, String>>): String {
         val builder = HttpUrl.parse(base)?.newBuilder() ?: throw SourceException("地址无效：$base")
@@ -83,17 +89,8 @@ internal object Http {
         timeoutSec: Int = 8,
     ): String? {
         val timeout = timeoutSec.coerceIn(1, 20).toLong()
-        val noRedirect = OkHttpClient.Builder()
-            .connectTimeout(timeout, TimeUnit.SECONDS)
-            .readTimeout(timeout, TimeUnit.SECONDS)
-            .writeTimeout(timeout, TimeUnit.SECONDS)
-            .callTimeout(timeout, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(true)
-            .build()
         try {
-            noRedirect.newCall(Request.Builder().url(url).applyHeaders(headers).get().build()).execute().use { response ->
+            client(timeout * 1000L, false).newCall(Request.Builder().url(url).applyHeaders(headers).get().build()).execute().use { response ->
                 val location = response.header("Location")?.trim().orEmpty()
                 if (location.startsWith("http")) return location
                 val body = response.body()?.string()?.trim().orEmpty()
@@ -120,15 +117,6 @@ internal object Http {
         timeoutMs: Long,
     ): RawResponse {
         val timeout = timeoutMs.coerceIn(1_000L, 15_000L)
-        val client = OkHttpClient.Builder()
-            .connectTimeout(timeout, TimeUnit.MILLISECONDS)
-            .readTimeout(timeout, TimeUnit.MILLISECONDS)
-            .writeTimeout(timeout, TimeUnit.MILLISECONDS)
-            .callTimeout(timeout, TimeUnit.MILLISECONDS)
-            .retryOnConnectionFailure(true)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
         val builder = Request.Builder().url(url).applyHeaders(headers)
         if (method.equals("POST", ignoreCase = true) || method.equals("PUT", ignoreCase = true)) {
             val contentType = headers.entries
@@ -141,7 +129,7 @@ internal object Http {
             builder.get()
         }
         try {
-            client.newCall(builder.build()).execute().use { response ->
+            client(timeout, true).newCall(builder.build()).execute().use { response ->
                 val responseHeaders = linkedMapOf<String, String>()
                 val names = response.headers().names()
                 for (name in names) {

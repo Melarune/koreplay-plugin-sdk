@@ -28,7 +28,7 @@ internal class MusicRepository(
 
     private val resolver = UrlResolver(
         configProvider = { settings.resolverConfig() },
-        lxFetchers = lxManager.fetchers(),
+        lxFetcherLookup = lxManager.fetcherLookup(),
     )
 
     fun source(platform: Platform): MusicSource = sources.getValue(platform)

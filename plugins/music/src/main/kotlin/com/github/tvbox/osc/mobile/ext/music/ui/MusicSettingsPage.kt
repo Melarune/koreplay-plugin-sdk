@@ -52,8 +52,8 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
     var kwMobiApi by remember { mutableStateOf(state.settings.kwMobiApi) }
     var importUrl by remember { mutableStateOf("") }
     var showAdvanced by remember { mutableStateOf(false) }
-    val scriptFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) state.importLxFromUri(context, uri)
+    val scriptFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) state.importLxFromUris(context, uris)
     }
 
     MusicBackdrop(Modifier.fillMaxSize()) {
@@ -117,7 +117,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                 item {
                     SettingsGroup("音源管理") {
                         Text(
-                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时按「松间听雨 → 淡月疏星 → 雾隐青山 → 星河入梦 → 自定义脚本」顺序尝试，失败自动回退到下一个。",
+                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时所有已启用音源同时并行竞速，首个返回有效直链的音源立即播放。导入的每个 LX 脚本都会追加为独立音源，可单独开关或移除。",
                             color = palette.secondary,
                             fontSize = MusicTokens.Footnote,
                             lineHeight = 17.sp,
@@ -157,6 +157,16 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                     )
                                 }
                                 Spacer(Modifier.width(10.dp))
+                                if (source.custom) {
+                                    MusicPillButton(
+                                        text = "移除",
+                                        onClick = { state.removeImportedScript(source.id) },
+                                        filled = false,
+                                        enabled = !state.lxImportBusy,
+                                        height = 28.dp,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
                                 Switch(
                                     checked = source.enabled && source.hasScript,
                                     onCheckedChange = { state.updateSourceEnabled(source.id, it) },
@@ -191,14 +201,14 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                 item {
                     SettingsGroup("导入 LX 脚本") {
                         Text(
-                            "支持导入洛雪音乐规范（LX）的 .js 脚本（最大 2MB），导入后作为「自定义脚本」独立音源启用，可在上方音源管理中单独开关；脚本仅保存在本机，不提供在线编辑。",
+                            "支持一次选择一个或多个洛雪音乐规范（LX）的 .js 脚本（单个最大 2MB），也支持从 URL 逐个导入；每个脚本都会作为独立音源追加到上方音源管理并默认启用，可单独开关或移除。脚本仅保存在本机，不提供在线编辑。",
                             color = palette.secondary,
                             fontSize = MusicTokens.Footnote,
                             lineHeight = 17.sp,
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "当前自定义脚本：${state.lxCustomName.ifBlank { "未导入" }}",
+                            "已导入 ${state.importedScripts.size} 个脚本：${if (state.importedScripts.isEmpty()) "暂无" else state.importedScripts.joinToString("、") { it.displayName() }}",
                             color = palette.label,
                             fontSize = MusicTokens.Footnote,
                             fontWeight = FontWeight.SemiBold,
@@ -206,17 +216,12 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MusicPillButton(
-                                text = if (state.lxImportBusy) "导入中…" else "从文件导入",
+                                text = if (state.lxImportBusy) "导入中…" else "从文件导入（可多选）",
                                 onClick = { scriptFilePicker.launch("*/*") },
                                 enabled = !state.lxImportBusy,
                             )
                             Spacer(Modifier.width(10.dp))
-                            MusicPillButton(
-                                text = "清除自定义脚本",
-                                onClick = { state.clearCustomScript() },
-                                filled = false,
-                                enabled = state.lxCustomName.isNotBlank() && !state.lxImportBusy,
-                            )
+                            Text("支持 .js 脚本，可多选", color = palette.tertiary, fontSize = MusicTokens.Tiny)
                         }
                         Spacer(Modifier.height(12.dp))
                         MusicDivider()
@@ -236,7 +241,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                 enabled = !state.lxImportBusy,
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("导入结果可在顶部提示查看", color = palette.tertiary, fontSize = MusicTokens.Tiny)
+                            Text("每次导入都会新增一个独立音源", color = palette.tertiary, fontSize = MusicTokens.Tiny)
                         }
                     }
                 }
@@ -249,7 +254,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text("内置直连兜底接口", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
-                                Text("启用的音源全部失败后才会尝试以下接口；内置值来自原参考网页，可替换为自己部署的接口", color = palette.secondary, fontSize = MusicTokens.Tiny)
+                                Text("与启用的音源同时参与并行竞速；内置值来自原参考网页，可替换为自己部署的接口", color = palette.secondary, fontSize = MusicTokens.Tiny)
                             }
                             Text(if (showAdvanced) "收起" else "展开", color = palette.accent, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
                         }

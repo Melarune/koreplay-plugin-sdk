@@ -4,6 +4,8 @@ import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.model.UrlSourceDef
+import com.github.tvbox.osc.mobile.ext.music.model.UrlSourceKind
 import com.github.tvbox.osc.mobile.ext.music.resolver.CyapiProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.HywProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.KuwoMobiProvider
@@ -17,6 +19,8 @@ import com.github.tvbox.osc.mobile.ext.music.resolver.normalizeQualityKey
 import com.github.tvbox.osc.mobile.ext.music.resolver.qualityFromAudioUrl
 import com.github.tvbox.osc.mobile.ext.music.resolver.qualityFromKbps
 import com.github.tvbox.osc.mobile.ext.music.store.ResolverConfig
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -155,31 +159,67 @@ class ResolverTest {
 
     @Test
     fun enabledSourcesAreAppendedBeforeLegacyFallbackAndCanBeToggled() {
-        val fetchers = listOf(
-            BuiltinUrlSources.CHANGQING,
-            BuiltinUrlSources.YUXI,
-            BuiltinUrlSources.CX,
-            BuiltinUrlSources.CUSTOM,
-        ).associateWith { LxUrlFetcher { _, _, _ -> null } }
-        val resolver = UrlResolver({ ResolverConfig() }, fetchers)
-        val allOn = ResolverConfig(enabledSources = BuiltinUrlSources.defaultEnabledIds + BuiltinUrlSources.CUSTOM)
+        val importedA = UrlSourceDef("imported-a", "自定义脚本", UrlSourceKind.LX, "导入自 a.js", builtin = false)
+        val importedB = UrlSourceDef("imported-b", "第二个脚本", UrlSourceKind.LX, "导入自 b.js", builtin = false)
+        val fetchers = mapOf<String, LxUrlFetcher>(
+            BuiltinUrlSources.CHANGQING to LxUrlFetcher { _, _, _ -> null },
+            BuiltinUrlSources.YUXI to LxUrlFetcher { _, _, _ -> null },
+            BuiltinUrlSources.CX to LxUrlFetcher { _, _, _ -> null },
+            importedA.id to LxUrlFetcher { _, _, _ -> null },
+            importedB.id to LxUrlFetcher { _, _, _ -> null },
+        )
+        val resolver = UrlResolver({ ResolverConfig() }, { id -> fetchers[id] })
+        val sources = BuiltinUrlSources.builtin + listOf(importedA, importedB)
+        val allOn = ResolverConfig(
+            enabledSources = BuiltinUrlSources.defaultEnabledIds + importedA.id + importedB.id,
+            sources = sources,
+        )
 
         val qq = resolver.providerNames(Platform.QQ, allOn)
         assertEquals(
-            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "HYW公益", "vkeys", "收集聚合"),
+            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "第二个脚本", "HYW公益", "vkeys", "收集聚合"),
             qq,
         )
         assertEquals(
-            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "咪咕官方"),
+            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "第二个脚本", "咪咕官方"),
             resolver.providerNames(Platform.MIGU, allOn),
         )
 
-        // 单独关闭松间听雨与星河入梦后，不再出现在任何平台的取链顺序中
-        val partial = ResolverConfig(enabledSources = setOf(BuiltinUrlSources.CHANGQING, BuiltinUrlSources.YUXI))
+        // 仅关闭部分音源后，其余音源（含另外的导入脚本）仍参与竞速
+        val partial = ResolverConfig(
+            enabledSources = setOf(BuiltinUrlSources.CHANGQING, BuiltinUrlSources.YUXI, importedB.id),
+            sources = sources,
+        )
         val partialQq = resolver.providerNames(Platform.QQ, partial)
-        assertEquals(listOf("淡月疏星", "雾隐青山", "HYW公益", "vkeys", "收集聚合"), partialQq)
+        assertEquals(listOf("淡月疏星", "雾隐青山", "第二个脚本", "HYW公益", "vkeys", "收集聚合"), partialQq)
         assertFalse(partialQq.contains("松间听雨"))
         assertFalse(partialQq.contains("星河入梦"))
+        assertFalse(partialQq.contains("自定义脚本"))
         assertFalse(resolver.providerNames(Platform.NETEASE, partial).contains("松间听雨"))
+    }
+
+    @Test
+    fun resolveRacesSourcesAndReturnsFirstSuccessWithoutWaitingForSlowOnes() = runBlocking {
+        val slow = UrlSourceDef("imported-slow", "慢音源", UrlSourceKind.LX, "", builtin = false)
+        val fast = UrlSourceDef("imported-fast", "快音源", UrlSourceKind.LX, "", builtin = false)
+        val fetchers = mapOf<String, LxUrlFetcher>(
+            slow.id to LxUrlFetcher { _, _, _ ->
+                delay(800)
+                null
+            },
+            fast.id to LxUrlFetcher { _, _, _ -> "https://fast.example/song.mp3" },
+        )
+        val config = ResolverConfig(
+            enabledSources = setOf(slow.id, fast.id),
+            sources = listOf(slow, fast),
+        )
+        val resolver = UrlResolver({ config }, { id -> fetchers[id] })
+        val song = Song(Platform.MIGU, "test", "测试", "歌手")
+        val started = System.nanoTime()
+        val audio = resolver.resolve(song, Quality.HIGH)
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+        assertEquals("快音源", audio.provider)
+        assertEquals("https://fast.example/song.mp3", audio.url)
+        assertTrue("并行竞速应迅速返回，实际耗时 ${elapsedMs}ms", elapsedMs < 500L)
     }
 }

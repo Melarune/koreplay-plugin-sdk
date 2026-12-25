@@ -1,9 +1,12 @@
 package com.github.tvbox.osc.mobile.ext.music.store
 
 import android.content.Context
+import com.github.tvbox.osc.mobile.ext.music.lx.ImportedLxScript
+import com.github.tvbox.osc.mobile.ext.music.lx.ImportedLxScripts
 import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
+import com.github.tvbox.osc.mobile.ext.music.model.UrlSourceDef
 
 /** 取链所需的配置快照，由设置页写入，可单独在单测中构造。 */
 internal data class ResolverConfig(
@@ -13,13 +16,16 @@ internal data class ResolverConfig(
     val cyapiApi: String = MusicSettings.DEFAULT_CYAPI_API,
     val kwMobiApi: String = MusicSettings.DEFAULT_KW_MOBI_API,
     val wyOfficial: Boolean = true,
-    /** 当前启用的音源 id 集合（内置 4 源 + custom），默认四个内置音源全部启用。 */
+    /** 当前启用的音源 id 集合（内置 4 源 + 导入脚本），默认四个内置音源全部启用。 */
     val enabledSources: Set<String> = BuiltinUrlSources.defaultEnabledIds,
+    /** 参与取链的音源定义列表（内置 4 源 + 每个导入脚本各一条）。 */
+    val sources: List<UrlSourceDef> = BuiltinUrlSources.builtin,
 )
 
 /** 音乐插件设置（SharedPreferences）。键名带前缀避免与宿主设置冲突。 */
 internal class MusicSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val importedLock = Any()
 
     var quality: Quality
         get() = Quality.of(prefs.getString(KEY_QUALITY, null))
@@ -28,11 +34,6 @@ internal class MusicSettings(context: Context) {
     var defaultPlatform: Platform
         get() = Platform.of(prefs.getString(KEY_PLATFORM, null))
         set(value) = prefs.edit().putString(KEY_PLATFORM, value.key).apply()
-
-    /** 导入的自定义 LX 脚本源码（作为独立音源「自定义脚本」使用）。 */
-    var lxCustomScript: String
-        get() = prefs.getString(KEY_LX_CUSTOM_SCRIPT, "").orEmpty()
-        set(value) = prefs.edit().putString(KEY_LX_CUSTOM_SCRIPT, value).apply()
 
     /** 后台播放时是否展示媒体会话与常驻通知（锁屏/通知栏控制依赖它）。 */
     var mediaSessionEnabled: Boolean
@@ -63,7 +64,42 @@ internal class MusicSettings(context: Context) {
         get() = prefs.getBoolean(KEY_WY_OFFICIAL, true)
         set(value) = prefs.edit().putBoolean(KEY_WY_OFFICIAL, value).apply()
 
-    /** 单个音源是否启用，未设置时默认启用（默认 4 个内置音源全部开启）。 */
+    /** 导入的自定义 LX 脚本列表；支持导入多个，每个脚本独立成为一个音源。 */
+    fun importedScripts(): List<ImportedLxScript> = synchronized(importedLock) {
+        val raw = prefs.getString(KEY_LX_IMPORTED_SCRIPTS, null)
+        if (raw != null) return ImportedLxScripts.decode(raw)
+        // 从旧版单脚本键迁移：把原来的一份自定义脚本转成导入列表中的第一条
+        val legacy = prefs.getString(KEY_LX_CUSTOM_SCRIPT, "").orEmpty().trim()
+        if (legacy.isBlank()) return emptyList()
+        val (_, item) = ImportedLxScripts.upsert(emptyList(), legacy, "旧版自定义脚本")
+        prefs.edit()
+            .putString(KEY_LX_IMPORTED_SCRIPTS, ImportedLxScripts.encode(listOf(item)))
+            .remove(KEY_LX_CUSTOM_SCRIPT)
+            .apply()
+        listOf(item)
+    }
+
+    /** 新增或更新一个导入脚本；同内容脚本视为更新。返回写入后的条目。 */
+    fun upsertImportedScript(code: String, origin: String, fallbackName: String = ""): ImportedLxScript =
+        synchronized(importedLock) {
+            val (next, item) = ImportedLxScripts.upsert(importedScripts(), code, origin, fallbackName)
+            prefs.edit().putString(KEY_LX_IMPORTED_SCRIPTS, ImportedLxScripts.encode(next)).apply()
+            item
+        }
+
+    /** 移除一个导入脚本，同时清理其开关记录。 */
+    fun removeImportedScript(id: String): Boolean = synchronized(importedLock) {
+        val current = importedScripts()
+        val next = ImportedLxScripts.remove(current, id)
+        if (next.size == current.size) return false
+        prefs.edit()
+            .putString(KEY_LX_IMPORTED_SCRIPTS, ImportedLxScripts.encode(next))
+            .remove(KEY_SOURCE_PREFIX + id)
+            .apply()
+        true
+    }
+
+    /** 单个音源是否启用，未设置时默认启用（默认 4 个内置音源与导入脚本全部开启）。 */
     fun isSourceEnabled(sourceId: String): Boolean =
         prefs.getBoolean(KEY_SOURCE_PREFIX + sourceId, true)
 
@@ -74,11 +110,14 @@ internal class MusicSettings(context: Context) {
     fun enabledSourceIds(): Set<String> {
         val ids = LinkedHashSet<String>()
         BuiltinUrlSources.builtinIds.forEach { if (isSourceEnabled(it)) ids.add(it) }
-        if (lxCustomScript.isNotBlank() && isSourceEnabled(BuiltinUrlSources.CUSTOM)) {
-            ids.add(BuiltinUrlSources.CUSTOM)
+        importedScripts().forEach { script ->
+            if (isSourceEnabled(script.id)) ids.add(script.id)
         }
         return ids
     }
+
+    fun sourceDefs(): List<UrlSourceDef> =
+        BuiltinUrlSources.builtin + ImportedLxScripts.sourceDefs(importedScripts())
 
     fun resolverConfig(): ResolverConfig = ResolverConfig(
         hywApi = hywApi,
@@ -88,6 +127,7 @@ internal class MusicSettings(context: Context) {
         kwMobiApi = kwMobiApi,
         wyOfficial = wyOfficial,
         enabledSources = enabledSourceIds(),
+        sources = sourceDefs(),
     )
 
     fun resetResolverDefaults() {
@@ -110,6 +150,7 @@ internal class MusicSettings(context: Context) {
 
         private const val KEY_QUALITY = "music_quality"
         private const val KEY_PLATFORM = "music_default_platform"
+        private const val KEY_LX_IMPORTED_SCRIPTS = "music_lx_imported_scripts"
         private const val KEY_LX_CUSTOM_SCRIPT = "music_lx_custom_script"
         private const val KEY_MEDIA_SESSION = "music_media_session"
         private const val KEY_HYW_API = "music_hyw_api"

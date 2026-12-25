@@ -31,6 +31,7 @@ import com.github.tvbox.osc.mobile.ext.music.store.LibraryStore
 import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -101,6 +102,7 @@ internal class MusicPlayer(
 
     private var mediaPlayer: MediaPlayer? = null
     private var loadToken = 0
+    private var resolveJob: Job? = null
     private var session: MediaSessionCompat? = null
     private var focusRequest: AudioFocusRequest? = null
     private var resumeOnFocusGain = false
@@ -242,6 +244,8 @@ internal class MusicPlayer(
 
     fun stop() {
         loadToken++
+        resolveJob?.cancel()
+        resolveJob = null
         releasePlayer()
         abandonFocus()
         status = PlayerStatus.IDLE
@@ -268,6 +272,8 @@ internal class MusicPlayer(
         if (released) return
         released = true
         loadToken++
+        resolveJob?.cancel()
+        resolveJob = null
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         releasePlayer()
@@ -298,7 +304,8 @@ internal class MusicPlayer(
         updateSession(PlaybackStateCompat.STATE_BUFFERING)
         updateNotification()
         loadLyrics(song, token)
-        scope.launch {
+        resolveJob?.cancel()
+        resolveJob = scope.launch {
             val result = runCatching { repository.resolve(song) }
             mainHandler.post {
                 if (released || token != loadToken) return@post

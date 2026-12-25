@@ -7,6 +7,13 @@ import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
 import com.github.tvbox.osc.mobile.ext.music.model.Song
 import com.github.tvbox.osc.mobile.ext.music.model.SourceException
 import com.github.tvbox.osc.mobile.ext.music.store.ResolverConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /** LX 脚本取链入口，由 lx 层实现并注入，便于解析层单测。 */
@@ -16,49 +23,76 @@ internal fun interface LxUrlFetcher {
 }
 
 /**
- * 按音源顺序回退取链：先依次尝试已启用的音源（松间听雨 / 淡月疏星 / 雾隐青山 / 星河入梦 / 自定义脚本），
- * 再回退到内置直连接口（HYW、vkeys、收集聚合、酷我 mobi、网易官方、咪咕官方）。
- * 任一来源成功即返回，全部失败抛出「暂无可用音源」。
+ * 多源并行竞速取链（与参考网页一致）：所有已启用且支持当前平台的音源同时发起请求，
+ * 首个拿到有效直链的结果立即返回，其余请求在后台自行结束，不再阻塞播放。
+ *
+ * 音源包括可开关的内置 4 源（松间听雨 / 淡月疏星 / 雾隐青山 / 星河入梦）与每个导入的自定义 LX 脚本，
+ * 外加始终参与的直连兜底（HYW、vkeys、收集聚合、酷我 mobi、网易官方、咪咕官方）。
+ * 全部失败时抛出「暂无可用音源」。
  */
 internal class UrlResolver(
     private val configProvider: () -> ResolverConfig,
-    private val lxFetchers: Map<String, LxUrlFetcher> = emptyMap(),
+    private val lxFetcherLookup: (String) -> LxUrlFetcher? = { null },
 ) {
     suspend fun resolve(song: Song, quality: Quality): ResolvedAudio {
         val providers = providersFor(song.platform, configProvider())
-        var lastError: Throwable? = null
-        for (provider in providers) {
-            try {
-                val resolved = provider.resolve(song, quality)
-                if (resolved != null && resolved.url.isNotBlank()) return resolved
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                lastError = e
+        if (providers.isEmpty()) throw SourceException("暂无可用音源")
+        return withContext(Dispatchers.IO) {
+            val results = Channel<Result<ResolvedAudio?>>(Channel.UNLIMITED)
+            val raceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            providers.forEach { provider ->
+                raceScope.launch {
+                    val result = try {
+                        Result.success(provider.resolve(song, quality))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Result.failure(e)
+                    }
+                    results.trySend(result)
+                }
             }
+            var winner: ResolvedAudio? = null
+            var lastError: Throwable? = null
+            var remaining = providers.size
+            try {
+                while (remaining > 0 && winner == null) {
+                    val result = results.receive()
+                    remaining--
+                    val audio = result.getOrNull()
+                    if (audio != null && audio.url.isNotBlank()) {
+                        winner = audio
+                    } else {
+                        result.exceptionOrNull()?.let { lastError = it }
+                    }
+                }
+            } finally {
+                raceScope.cancel()
+                results.close()
+            }
+            winner ?: throw SourceException("暂无可用音源", lastError)
         }
-        throw SourceException("暂无可用音源", lastError)
     }
 
-    /** 当前配置下各平台实际的取链顺序（用于界面提示与单测断言）。 */
+    /** 当前配置下各平台实际参与竞速的音源名称（用于界面提示与单测断言）。 */
     fun providerNames(platform: Platform, config: ResolverConfig = configProvider()): List<String> =
         providersFor(platform, config).map { it.name }
 
     private fun providersFor(platform: Platform, config: ResolverConfig): List<AudioProvider> {
         val list = mutableListOf<AudioProvider>()
 
-        // 1. 可开关音源：参考网页内置的 4 个音源 + 自定义导入脚本，按固定顺序尝试
-        BuiltinUrlSources.all.forEach { def ->
+        // 1. 可开关音源：内置 4 源 + 每个导入脚本，同时参与竞速
+        config.sources.forEach { def ->
             if (def.id !in config.enabledSources) return@forEach
             if (!def.supports(platform)) return@forEach
             if (def.id == BuiltinUrlSources.NIANXIN) {
                 list += NianxinProvider()
             } else {
-                lxFetchers[def.id]?.let { list += LxProvider(def.name, platform, it) }
+                lxFetcherLookup(def.id)?.let { list += LxProvider(def.name, platform, it) }
             }
         }
 
-        // 2. 内置直连兜底（高级取链配置可改地址/密钥）
+        // 2. 内置直连兜底（高级取链配置可改地址/密钥），与音源并行参与竞速
         val hyw = HywProvider(config.hywApi, config.hywKey)
         when (platform) {
             Platform.QQ -> {

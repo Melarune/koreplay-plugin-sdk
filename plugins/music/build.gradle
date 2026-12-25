@@ -3,6 +3,7 @@ dependencies {
     runtimeOnly 'com.squareup.okhttp3:okhttp:3.12.11'
     runtimeOnly 'com.squareup.okio:okio:3.18.1'
     testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0'
 }
 
 // 内置 LX 音源脚本随插件 DEX 一起分发，以 GZIP + Base64 常量嵌入生成的 Java 类，运行期解码。

@@ -56,6 +56,9 @@ internal class LxRuntime(
     @Volatile
     private var closed = false
 
+    /** 单个运行时同一时刻只处理一次取链，避免上一首的慢请求阻塞后续曲目。 */
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @Volatile
     var sources: Map<String, LxSourceInfo> = emptyMap()
         private set
@@ -88,12 +91,15 @@ internal class LxRuntime(
      */
     suspend fun musicUrl(platformCode: String, song: Song, quality: String): String? = withContext(Dispatchers.IO) {
         if (closed) return@withContext null
-        val infoJson = gson.toJson(buildMusicInfo(song))
+        if (!busy.compareAndSet(false, true)) return@withContext null
         try {
+            val infoJson = gson.toJson(buildMusicInfo(song))
             runOnJs(CALL_TIMEOUT_MS + 5_000L) { callOnJsThread(platformCode, infoJson, quality) }
         } catch (e: Throwable) {
             appendLog("warn", "LX 取链异常: ${e.message ?: e.javaClass.simpleName}")
             null
+        } finally {
+            busy.set(false)
         }
     }
 
