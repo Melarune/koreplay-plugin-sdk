@@ -1,7 +1,11 @@
 package com.github.tvbox.osc.mobile.ext.music.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +56,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
     var kwMobiApi by remember { mutableStateOf(state.settings.kwMobiApi) }
     var importUrl by remember { mutableStateOf("") }
     var showAdvanced by remember { mutableStateOf(false) }
-    val scriptFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    val scriptFilePicker = rememberLauncherForActivityResult(PickLxScriptFiles) { uris ->
         if (uris.isNotEmpty()) state.importLxFromUris(context, uris)
     }
 
@@ -217,7 +221,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MusicPillButton(
                                 text = if (state.lxImportBusy) "导入中…" else "从文件导入（可多选）",
-                                onClick = { scriptFilePicker.launch("*/*") },
+                                onClick = { scriptFilePicker.launch(Unit) },
                                 enabled = !state.lxImportBusy,
                             )
                             Spacer(Modifier.width(10.dp))
@@ -320,6 +324,28 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                 item { Spacer(Modifier.height(20.dp)) }
             }
         }
+    }
+}
+
+/**
+ * 自带的「选择一个或多个文件」契约。
+ * 不使用宿主 ActivityResultContracts.GetMultipleContents：不同宿主打包的 androidx.activity 版本里
+ * 该契约可能不可实例化（InstantiationError 导致进入设置页即闪退）。
+ */
+private object PickLxScriptFiles : ActivityResultContract<Unit, List<Uri>>() {
+    override fun createIntent(context: Context, input: Unit): Intent =
+        Intent(Intent.ACTION_GET_CONTENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
+        if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
+        val clip = intent.clipData
+        if (clip != null && clip.itemCount > 0) {
+            return (0 until clip.itemCount).mapNotNull { index -> clip.getItemAt(index).uri }
+        }
+        return listOfNotNull(intent.data)
     }
 }
 
