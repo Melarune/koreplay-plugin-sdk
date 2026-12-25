@@ -1,0 +1,150 @@
+package com.github.tvbox.osc.mobile.ext.music.data
+
+import okhttp3.HttpUrl
+import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import com.github.tvbox.osc.mobile.ext.music.model.SourceException
+
+/** LX 桥接请求的响应。 */
+internal data class RawResponse(
+    val statusCode: Int,
+    val headers: Map<String, String>,
+    val body: String,
+)
+
+/** 插件内共享的 OkHttp 访问层：统一 UA、超时与错误包装。 */
+internal object Http {
+    const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+    private val JSON = MediaType.parse("application/json; charset=utf-8")
+    private val FORM = MediaType.parse("application/x-www-form-urlencoded; charset=utf-8")
+
+    private val clients: Map<Int, OkHttpClient> = mapOf(
+        6 to build(6),
+        12 to build(12),
+        20 to build(20),
+    )
+
+    private fun build(timeoutSec: Int): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+        .readTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+        .writeTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+        .callTimeout(timeoutSec.toLong(), TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private fun client(timeoutSec: Int): OkHttpClient =
+        clients[timeoutSec] ?: clients.getValue(12)
+
+    fun url(base: String, params: List<Pair<String, String>>): String {
+        val builder = HttpUrl.parse(base)?.newBuilder() ?: throw SourceException("地址无效：$base")
+        for ((name, value) in params) builder.addQueryParameter(name, value)
+        return builder.build().toString()
+    }
+
+    fun get(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutSec: Int = 12,
+    ): String = execute(Request.Builder().url(url).applyHeaders(headers).get().build(), timeoutSec)
+
+    fun postJson(
+        url: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutSec: Int = 12,
+    ): String = execute(
+        Request.Builder().url(url).applyHeaders(headers).post(RequestBody.create(JSON, body)).build(),
+        timeoutSec,
+    )
+
+    fun postForm(
+        url: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutSec: Int = 12,
+    ): String = execute(
+        Request.Builder().url(url).applyHeaders(headers).post(RequestBody.create(FORM, body)).build(),
+        timeoutSec,
+    )
+
+    /** 供 LX 脚本桥使用的原始请求：不抛 HTTP 异常，非 2xx 也返回状态码与响应体。 */
+    fun requestRaw(
+        url: String,
+        method: String,
+        headers: Map<String, String>,
+        body: String?,
+        timeoutMs: Long,
+    ): RawResponse {
+        val timeout = timeoutMs.coerceIn(1_000L, 15_000L)
+        val client = OkHttpClient.Builder()
+            .connectTimeout(timeout, TimeUnit.MILLISECONDS)
+            .readTimeout(timeout, TimeUnit.MILLISECONDS)
+            .writeTimeout(timeout, TimeUnit.MILLISECONDS)
+            .callTimeout(timeout, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+        val builder = Request.Builder().url(url).applyHeaders(headers)
+        if (method.equals("POST", ignoreCase = true) || method.equals("PUT", ignoreCase = true)) {
+            val contentType = headers.entries
+                .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+                ?.value
+                ?.let { MediaType.parse(it) }
+                ?: FORM
+            builder.method(method.uppercase(), RequestBody.create(contentType, body.orEmpty()))
+        } else {
+            builder.get()
+        }
+        try {
+            client.newCall(builder.build()).execute().use { response ->
+                val responseHeaders = linkedMapOf<String, String>()
+                val names = response.headers().names()
+                for (name in names) {
+                    response.headers().values(name).forEach { value ->
+                        responseHeaders[name.lowercase()] = value
+                    }
+                }
+                return RawResponse(
+                    statusCode = response.code(),
+                    headers = responseHeaders,
+                    body = response.body()?.string().orEmpty(),
+                )
+            }
+        } catch (e: IOException) {
+            throw SourceException(e.message ?: "网络异常", e)
+        } catch (e: RuntimeException) {
+            throw SourceException(e.message ?: "请求失败", e)
+        }
+    }
+
+    private fun Request.Builder.applyHeaders(headers: Map<String, String>): Request.Builder {
+        if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) header("User-Agent", UA)
+        for ((name, value) in headers) header(name, value)
+        return this
+    }
+
+    private fun execute(request: Request, timeoutSec: Int): String {
+        try {
+            client(timeoutSec).newCall(request).execute().use { response ->
+                val body = response.body()?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw SourceException("HTTP ${response.code()}")
+                }
+                return body
+            }
+        } catch (e: SourceException) {
+            throw e
+        } catch (e: IOException) {
+            throw SourceException(e.message ?: "网络异常", e)
+        } catch (e: RuntimeException) {
+            throw SourceException(e.message ?: "请求失败", e)
+        }
+    }
+}

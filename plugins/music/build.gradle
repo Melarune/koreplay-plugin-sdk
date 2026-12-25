@@ -1,0 +1,31 @@
+// 调试宿主（dev-host）与正式宿主打包同一套运行时库；与 webpages 插件保持一致。
+dependencies {
+    runtimeOnly 'com.squareup.okhttp3:okhttp:3.12.11'
+    runtimeOnly 'com.squareup.okio:okio:3.18.1'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+// 内置 LX 音源脚本（Hei Music 聚合源的去上报副本）随插件 DEX 一起分发，
+// 以 GZIP + Base64 常量嵌入生成的 Java 类，运行期解码。
+def lxSource = layout.projectDirectory.file('src/main/lx/changqing.js')
+def lxGenerated = layout.buildDirectory.dir('generated/source/lx')
+def generateBuiltinLx = tasks.register('generateBuiltinLxScript') {
+    inputs.file(lxSource)
+    outputs.dir(lxGenerated)
+    doLast {
+        def output = lxGenerated.get().file('com/github/tvbox/osc/mobile/ext/music/lx/BuiltinLxScript.java').asFile
+        output.parentFile.mkdirs()
+        def raw = lxSource.asFile.bytes
+        def compressed = new ByteArrayOutputStream()
+        new java.util.zip.GZIPOutputStream(compressed).withCloseable { it.write(raw) }
+        def encoded = compressed.toByteArray().encodeBase64().toString()
+        output.setText("""package com.github.tvbox.osc.mobile.ext.music.lx;
+final class BuiltinLxScript {
+    private BuiltinLxScript() {}
+    static final String CODE_GZIP_BASE64 = ${groovy.json.JsonOutput.toJson(encoded)};
+}
+""", 'UTF-8')
+    }
+}
+sourceSets.main.java.srcDir(generateBuiltinLx)
+tasks.named('compileKotlin') { dependsOn generateBuiltinLx }

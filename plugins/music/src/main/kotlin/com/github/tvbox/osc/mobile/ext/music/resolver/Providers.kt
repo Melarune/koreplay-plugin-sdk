@@ -1,0 +1,186 @@
+package com.github.tvbox.osc.mobile.ext.music.resolver
+
+import com.github.tvbox.osc.mobile.ext.music.data.Http
+import com.github.tvbox.osc.mobile.ext.music.data.arr
+import com.github.tvbox.osc.mobile.ext.music.data.lng
+import com.github.tvbox.osc.mobile.ext.music.data.obj
+import com.github.tvbox.osc.mobile.ext.music.data.parseObject
+import com.github.tvbox.osc.mobile.ext.music.data.str
+import com.github.tvbox.osc.mobile.ext.music.model.Quality
+import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
+import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.model.SourceException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** 单个取链来源。返回 null 视为该来源无可用结果，交由下一个来源继续尝试。 */
+internal interface AudioProvider {
+    val name: String
+
+    suspend fun resolve(song: Song, quality: Quality): ResolvedAudio?
+}
+
+/** HYW 公益接口：全平台，卡密同时通过 query 与 X-Card-Key 头传递。 */
+internal class HywProvider(
+    private val api: String,
+    private val key: String,
+) : AudioProvider {
+    override val name: String = "HYW公益"
+
+    override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val url = Http.url(
+            api,
+            listOf(
+                "source" to song.platform.lxCode,
+                "songId" to song.id,
+                "quality" to quality.key,
+                "key" to key,
+            ),
+        )
+        val body = Http.get(url, mapOf("X-Card-Key" to key, "User-Agent" to "Mozilla/5.0"), timeoutSec = 6)
+        parse(body, quality)
+    }
+
+    fun parse(body: String, requested: Quality): ResolvedAudio? = parseResponse(body, requested, name)
+
+    companion object {
+        fun parseResponse(body: String, requested: Quality, providerName: String): ResolvedAudio? {
+            val root = runCatching { parseObject(body) }.getOrNull() ?: return null
+            val url = root.str("url").ifBlank { root.obj("data")?.str("url").orEmpty() }
+            if (url.isBlank()) return null
+            val returned = root.obj("data")?.str("actualQuality").orEmpty()
+                .ifBlank { root.str("actualQuality") }
+                .ifBlank { root.str("quality") }
+                .ifBlank { requested.key }
+            return ResolvedAudio(url = url, quality = normalizeQualityKey(returned, requested), provider = providerName)
+        }
+    }
+}
+
+/** vkeys 腾讯直链（默认返回无损，忽略档位参数）。 */
+internal class VkeysProvider(private val api: String) : AudioProvider {
+    override val name: String = "vkeys"
+
+    override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val url = Http.url(api, listOf("mid" to song.id))
+        val body = Http.get(url, timeoutSec = 8)
+        parse(body, quality)
+    }
+
+    fun parse(body: String, requested: Quality): ResolvedAudio? {
+        val root = runCatching { parseObject(body) }.getOrNull() ?: return null
+        if (root.lng("code", -1L) != 0L) return null
+        val data = root.obj("data") ?: return null
+        val link = data.str("url")
+        if (link.isBlank()) return null
+        val kbps = data.str("kbps")
+        return ResolvedAudio(link, qualityFromKbps(kbps, requested), name)
+    }
+}
+
+/** 收集聚合 cyapi（QQ 直链）。 */
+internal class CyapiProvider(private val api: String) : AudioProvider {
+    override val name: String = "收集聚合"
+
+    override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val url = Http.url(api, listOf("mid" to song.id))
+        val body = Http.get(url, timeoutSec = 8)
+        parse(body, quality)
+    }
+
+    fun parse(body: String, requested: Quality): ResolvedAudio? {
+        val root = runCatching { parseObject(body) }.getOrNull() ?: return null
+        val link = root.str("url").ifBlank { root.obj("data")?.str("url").orEmpty() }
+        if (link.isBlank()) return null
+        val returned = root.str("quality").ifBlank { requested.key }
+        return ResolvedAudio(link, normalizeQualityKey(returned, requested), name)
+    }
+}
+
+/** 酷我官方 mobi 接口（320k mp3）。 */
+internal class KuwoMobiProvider(private val api: String) : AudioProvider {
+    override val name: String = "酷我官方"
+
+    override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val br = if (quality == Quality.STANDARD) "128kmp3" else "320kmp3"
+        val url = Http.url(api, listOf("rid" to song.id, "br" to br))
+        val body = Http.get(url, mapOf("Referer" to "https://www.kuwo.cn/"), timeoutSec = 8)
+        parse(body)
+    }
+
+    fun parse(body: String): ResolvedAudio? {
+        val root = runCatching { parseObject(body) }.getOrNull() ?: return null
+        if (root.lng("code", -1L) != 200L) return null
+        val data = root.obj("data") ?: return null
+        val link = data.str("url")
+        if (link.isBlank()) return null
+        val bitrate = data.lng("bitrate", 320L)
+        val quality = when {
+            bitrate >= 1000L -> "flac"
+            bitrate >= 256L -> "320k"
+            else -> "128k"
+        }
+        return ResolvedAudio(link, quality, name)
+    }
+}
+
+/** 网易云官方取链：仅免费曲目返回地址，会员/版权曲目 url 为空。 */
+internal class NeteaseOfficialProvider : AudioProvider {
+    override val name: String = "网易官方"
+
+    override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val br = when (quality) {
+            Quality.STANDARD -> 128000L
+            Quality.HIGH -> 320000L
+            Quality.LOSSLESS -> 999000L
+        }
+        val url = Http.url(
+            "https://music.163.com/api/song/enhance/player/url",
+            listOf("id" to song.id, "ids" to "[${song.id}]", "br" to br.toString()),
+        )
+        val body = Http.get(
+            url,
+            mapOf("Referer" to "https://music.163.com/", "Cookie" to "os=pc"),
+            timeoutSec = 8,
+        )
+        parse(body, quality)
+    }
+
+    fun parse(body: String, requested: Quality): ResolvedAudio? {
+        val root = runCatching { parseObject(body) }.getOrNull() ?: return null
+        val item = root.arr("data")?.firstOrNull { it.isJsonObject }?.asJsonObject ?: return null
+        val link = item.str("url")
+        if (link.isBlank()) return null
+        val returnedBr = item.lng("br", 0L)
+        val quality = when {
+            returnedBr >= 900000L -> "flac"
+            returnedBr >= 300000L -> "320k"
+            returnedBr > 0L -> "128k"
+            else -> requested.key
+        }
+        return ResolvedAudio(link, quality, name)
+    }
+}
+
+/** 归一化各接口返回的质量标识到 128k / 320k / flac。 */
+internal fun normalizeQualityKey(raw: String, fallback: Quality): String {
+    val value = raw.trim().lowercase()
+    return when {
+        value.contains("24bit") || value.contains("hires") -> "flac"
+        value.contains("flac") || value.contains("lossless") || value.contains("sq") -> "flac"
+        value.contains("320") || value.contains("exhigh") || value.contains("hq") -> "320k"
+        value.contains("128") || value.contains("standard") || value.contains("mp3") -> "128k"
+        else -> fallback.key
+    }
+}
+
+/** 从 vkeys 的 kbps 文案（如 "5549kbps"）推断质量档位。 */
+internal fun qualityFromKbps(kbps: String, fallback: Quality): String {
+    val number = Regex("\\d+").find(kbps)?.value?.toLongOrNull() ?: return fallback.key
+    return when {
+        number >= 1000L -> "flac"
+        number >= 256L -> "320k"
+        number > 0L -> "128k"
+        else -> fallback.key
+    }
+}

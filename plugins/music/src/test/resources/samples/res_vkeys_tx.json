@@ -1,0 +1,14 @@
+{
+    "code": 0,
+    "message": "访问成功",
+    "data": {
+        "songID": 97773,
+        "songMID": "0039MnYb0qxYhV",
+        "kbps": "5549kbps",
+        "link": "https://i.y.qq.com/v8/playsong.html?songmid=0039MnYb0qxYhV&type=0",
+        "url": "http://ws.stream.qqmusic.qq.com/AI00001diEF43yBtZk.flac?guid=0&vkey=ABD077EC696935C74D7F3733864467A704F49616771017B08D3933D8F8F94E66AC67EE50D437E6A70707ADB935A7C126B4766C050D8A0263__v21e2a17c5&uin=1152921505349757380&fromtag=119724"
+    },
+    "time": "2026-12-25 21:20:59",
+    "pid": 241,
+    "tips": "欢迎使用落月API-V3"
+}

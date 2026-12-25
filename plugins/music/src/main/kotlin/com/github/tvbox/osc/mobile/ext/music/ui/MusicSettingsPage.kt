@@ -1,0 +1,310 @@
+package com.github.tvbox.osc.mobile.ext.music.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.github.tvbox.osc.mobile.ext.music.model.Platform
+import com.github.tvbox.osc.mobile.ext.music.model.Quality
+
+/** 设置页（同时作为设置 → 其他 → 音乐的独立 ExtensionPage）。 */
+@Composable
+internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
+    val palette = musicPalette()
+    LaunchedEffect(Unit) { state.refreshSettings() }
+
+    var hywApi by remember { mutableStateOf(state.settings.hywApi) }
+    var hywKey by remember { mutableStateOf(state.settings.hywKey) }
+    var vkeysApi by remember { mutableStateOf(state.settings.vkeysApi) }
+    var cyapiApi by remember { mutableStateOf(state.settings.cyapiApi) }
+    var kwMobiApi by remember { mutableStateOf(state.settings.kwMobiApi) }
+    var customScript by remember { mutableStateOf(state.settings.lxCustomScript) }
+    var importUrl by remember { mutableStateOf("") }
+    var scriptError by remember { mutableStateOf<String?>(null) }
+    var showAdvanced by remember { mutableStateOf(false) }
+
+    MusicBackdrop(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MusicIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = onBack)
+                Spacer(Modifier.width(10.dp))
+                Text("音乐设置", color = palette.label, fontSize = MusicTokens.Title, fontWeight = FontWeight.Bold)
+            }
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    SettingsGroup("播放") {
+                        Text("音质", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Quality.entries.forEach { value ->
+                                MusicSelectPill(value.label, state.quality == value, { state.updateQuality(value) })
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SettingsSwitchRow(
+                            title = "锁屏与通知栏控制",
+                            subtitle = "开启后显示常驻媒体通知，支持锁屏进度与暂停/切歌；关闭则仅应用内播放",
+                            checked = state.mediaSessionEnabled,
+                            onCheckedChange = { state.updateMediaSession(it) },
+                        )
+                    }
+                }
+
+                item {
+                    SettingsGroup("默认平台") {
+                        Text("进入首页与搜索时默认选中的平台", color = palette.secondary, fontSize = MusicTokens.Footnote)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Platform.entries.forEach { platform ->
+                                MusicSelectPill(platform.label, state.homePlatform == platform, { state.updateDefaultPlatform(platform) })
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Platform.entries.forEach { platform ->
+                            Text(
+                                "${platform.label} 取链顺序：${state.providerSummary(platform)}",
+                                color = palette.tertiary,
+                                fontSize = MusicTokens.Tiny,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                        }
+                    }
+                }
+
+                item {
+                    SettingsGroup("LX 音源脚本") {
+                        SettingsSwitchRow(
+                            title = "启用 LX 音源脚本",
+                            subtitle = "使用宿主 QuickJS 执行洛雪音乐规范脚本，作为多源取链的最后回退",
+                            checked = state.lxEnabled,
+                            onCheckedChange = { state.updateLxEnabled(it) },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            MusicSelectPill("内置脚本", !state.lxUseCustom, { state.updateLxCustom(false) })
+                            MusicSelectPill("自定义脚本", state.lxUseCustom, { state.updateLxCustom(true) })
+                            Spacer(Modifier.weight(1f))
+                            MusicPillButton("重建运行时", onClick = { state.reloadLxNow() }, filled = false, height = 32.dp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        MusicCard(Modifier.fillMaxWidth()) {
+                            Column {
+                                Text("运行状态：${state.lxStatusText.ifBlank { "未检查" }}", color = palette.label, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "内置脚本为 Hei Music 聚合源（已关闭统计上报与公网 IP 查询），默认不启用；启用后会自动加载。",
+                                    color = palette.secondary,
+                                    fontSize = MusicTokens.Tiny,
+                                )
+                                if (state.lxLogs.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    MusicDivider()
+                                    Spacer(Modifier.height(8.dp))
+                                    state.lxLogs.forEach { log ->
+                                        Text(log, color = palette.tertiary, fontSize = MusicTokens.Tiny, maxLines = 2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    SettingsGroup("自定义 LX 脚本") {
+                        MusicLabeledField(
+                            label = "脚本内容（粘贴 / 编辑）",
+                            value = customScript,
+                            onValueChange = {
+                                customScript = it
+                                scriptError = null
+                            },
+                            placeholder = "/** @name 我的音源 ... */",
+                            singleLine = false,
+                            minLines = 6,
+                            maxLines = 12,
+                            isError = scriptError != null,
+                        )
+                        if (scriptError != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(scriptError ?: "", color = androidx.compose.ui.graphics.Color(0xFFFF3B30), fontSize = MusicTokens.Footnote)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MusicPillButton("保存并启用", onClick = {
+                                scriptError = state.saveCustomScript(customScript)
+                            })
+                            Spacer(Modifier.width(10.dp))
+                            MusicPillButton("清空", onClick = {
+                                customScript = ""
+                                scriptError = null
+                            }, filled = false)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        MusicDivider()
+                        Spacer(Modifier.height(12.dp))
+                        MusicLabeledField(
+                            label = "从 URL 导入脚本",
+                            value = importUrl,
+                            onValueChange = { importUrl = it },
+                            placeholder = "https://example.com/lx-music-source.js",
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MusicPillButton(
+                                text = if (state.lxImportBusy) "导入中…" else "导入并启用",
+                                onClick = {
+                                    state.importLxFromUrl(importUrl)
+                                },
+                                filled = false,
+                                enabled = !state.lxImportBusy,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("导入结果可在顶部提示查看", color = palette.tertiary, fontSize = MusicTokens.Tiny)
+                        }
+                    }
+                }
+
+                item {
+                    SettingsGroup("高级取链配置") {
+                        Row(
+                            Modifier.fillMaxWidth().rowClick { showAdvanced = !showAdvanced },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("自定义取链源地址与密钥", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
+                                Text("内置值来自原参考网页，可在此替换为自己部署的接口", color = palette.secondary, fontSize = MusicTokens.Tiny)
+                            }
+                            Text(if (showAdvanced) "收起" else "展开", color = palette.accent, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (showAdvanced) {
+                            Spacer(Modifier.height(12.dp))
+                            MusicLabeledField("HYW 公益接口", hywApi, { hywApi = it }, "http://103.79.184.97/api/music/url")
+                            Spacer(Modifier.height(10.dp))
+                            MusicLabeledField("HYW 卡密（X-Card-Key）", hywKey, { hywKey = it }, "6C1F-53W0-GRKI-EVFG")
+                            Spacer(Modifier.height(10.dp))
+                            MusicLabeledField("vkeys 腾讯直链接口", vkeysApi, { vkeysApi = it }, "https://api.vkeys.cn/music/tencent/song/link")
+                            Spacer(Modifier.height(10.dp))
+                            MusicLabeledField("收集聚合 cyapi 接口（含 apikey）", cyapiApi, { cyapiApi = it }, "https://cyapi.top/API/qq_music.php?...", maxLines = 3, singleLine = false)
+                            Spacer(Modifier.height(10.dp))
+                            MusicLabeledField("酷我 mobi 接口", kwMobiApi, { kwMobiApi = it }, "http://nmobi.kuwo.cn/mobi.s?...", maxLines = 3, singleLine = false)
+                            Spacer(Modifier.height(10.dp))
+                            SettingsSwitchRow(
+                                title = "网易云官方取链",
+                                subtitle = "仅免费曲目可用；关闭后网易云只走 LX 脚本",
+                                checked = state.wyOfficial,
+                                onCheckedChange = { state.updateWyOfficial(it) },
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                MusicPillButton("保存取链配置", onClick = {
+                                    val settings = state.settings
+                                    settings.hywApi = hywApi
+                                    settings.hywKey = hywKey
+                                    settings.vkeysApi = vkeysApi
+                                    settings.cyapiApi = cyapiApi
+                                    settings.kwMobiApi = kwMobiApi
+                                    state.notify("取链配置已保存")
+                                })
+                                Spacer(Modifier.width(10.dp))
+                                MusicPillButton("恢复默认", onClick = {
+                                    state.resetResolverDefaults()
+                                    val settings = state.settings
+                                    hywApi = settings.hywApi
+                                    hywKey = settings.hywKey
+                                    vkeysApi = settings.vkeysApi
+                                    cyapiApi = settings.cyapiApi
+                                    kwMobiApi = settings.kwMobiApi
+                                }, filled = false)
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    MusicCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            Text("说明", color = palette.label, fontSize = MusicTokens.Subhead, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "音频内容来自第三方公开接口，仅供学习交流，请支持正版。插件不新增系统权限与前台服务，后台播放依赖进程存活与已授予的通知权限。",
+                                color = palette.secondary,
+                                fontSize = MusicTokens.Tiny,
+                                lineHeight = 16.sp,
+                                textAlign = TextAlign.Start,
+                            )
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(20.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    val palette = musicPalette()
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            title,
+            color = palette.secondary,
+            fontSize = MusicTokens.Footnote,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        MusicCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) { content() }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val palette = musicPalette()
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = palette.secondary, fontSize = MusicTokens.Tiny)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

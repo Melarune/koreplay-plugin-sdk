@@ -1,0 +1,59 @@
+package com.github.tvbox.osc.mobile.ext.music.data
+
+import com.github.tvbox.osc.mobile.ext.music.lx.LxRuntimeManager
+import com.github.tvbox.osc.mobile.ext.music.model.Lyrics
+import com.github.tvbox.osc.mobile.ext.music.model.MusicSource
+import com.github.tvbox.osc.mobile.ext.music.model.Platform
+import com.github.tvbox.osc.mobile.ext.music.model.Playlist
+import com.github.tvbox.osc.mobile.ext.music.model.PlaylistDetail
+import com.github.tvbox.osc.mobile.ext.music.model.Rank
+import com.github.tvbox.osc.mobile.ext.music.model.RankDetail
+import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
+import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.resolver.UrlResolver
+import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
+
+/** 音乐业务入口：聚合三平台数据源与多源取链，供界面与播放器调用。 */
+internal class MusicRepository(
+    private val settings: MusicSettings,
+    private val lxManager: LxRuntimeManager,
+) {
+    private val sources: Map<Platform, MusicSource> = mapOf(
+        Platform.QQ to QQSource(),
+        Platform.KUWO to KuwoSource(),
+        Platform.NETEASE to NeteaseSource(),
+    )
+
+    private val resolver = UrlResolver(
+        configProvider = { settings.resolverConfig() },
+        lxFetcher = lxManager.asFetcher(),
+    )
+
+    fun source(platform: Platform): MusicSource = sources.getValue(platform)
+
+    suspend fun searchSongs(platform: Platform, keyword: String, page: Int): List<Song> =
+        source(platform).searchSongs(keyword, page)
+
+    suspend fun searchPlaylists(platform: Platform, keyword: String, page: Int): List<Playlist> =
+        source(platform).searchPlaylists(keyword, page)
+
+    suspend fun ranks(platform: Platform): List<Rank> = source(platform).ranks()
+
+    suspend fun rankSongs(platform: Platform, rank: Rank): RankDetail {
+        require(rank.platform == platform) { "榜单平台不匹配" }
+        return RankDetail(rank = rank, songs = source(platform).rankSongs(rank))
+    }
+
+    suspend fun playlistSongs(platform: Platform, id: String): PlaylistDetail =
+        source(platform).playlistSongs(id)
+
+    suspend fun lyrics(song: Song): Lyrics = source(song.platform).lyrics(song)
+
+    suspend fun resolve(song: Song): ResolvedAudio = resolver.resolve(song, settings.quality)
+
+    fun providerNames(platform: Platform): List<String> = resolver.providerNames(platform)
+
+    fun close() {
+        lxManager.close()
+    }
+}
