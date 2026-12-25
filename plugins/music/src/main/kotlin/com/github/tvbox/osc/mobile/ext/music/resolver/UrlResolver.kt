@@ -9,10 +9,14 @@ import com.github.tvbox.osc.mobile.ext.music.model.SourceException
 import com.github.tvbox.osc.mobile.ext.music.store.ResolverConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -78,6 +82,45 @@ internal class UrlResolver(
     fun providerNames(platform: Platform, config: ResolverConfig = configProvider()): List<String> =
         providersFor(platform, config).map { it.name }
 
+    /**
+     * 打开一个候选结果流：各音源并行取链，谁先完成就先产出一条结果（成功直链或失败原因）。
+     * 播放器可以按到达顺序逐个尝试，首个直链不可用时继续用后面的候选，不必等全部音源结束。
+     */
+    fun openCandidates(song: Song, quality: Quality, scope: CoroutineScope): ResolveSession {
+        val channel = Channel<ResolveOutcome>(Channel.UNLIMITED)
+        val providers = providersFor(song.platform, configProvider())
+        val job = scope.launch {
+            try {
+                if (providers.isEmpty()) {
+                    channel.send(ResolveOutcome("", null, SourceException("暂无可用音源")))
+                    return@launch
+                }
+                supervisorScope {
+                    providers.forEach { provider ->
+                        launch {
+                            val outcome = try {
+                                val audio = provider.resolve(song, quality)?.takeIf { it.url.isNotBlank() }
+                                ResolveOutcome(
+                                    provider = provider.name,
+                                    audio = audio,
+                                    error = if (audio == null) SourceException("无可用结果") else null,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                ResolveOutcome(provider.name, null, e)
+                            }
+                            channel.send(outcome)
+                        }
+                    }
+                }
+            } finally {
+                channel.close()
+            }
+        }
+        return ResolveSession(channel, job)
+    }
+
     private fun providersFor(platform: Platform, config: ResolverConfig): List<AudioProvider> {
         val list = mutableListOf<AudioProvider>()
 
@@ -128,5 +171,29 @@ internal class LxProvider(
         val url = fetcher.fetch(platform, song, quality.key)?.trim().orEmpty()
         if (url.isBlank()) return null
         return ResolvedAudio(url = url, quality = quality.key, provider = name)
+    }
+}
+
+/** 单个音源的取链结果：成功时 [audio] 非空；失败或无结果时 [error] 说明原因。 */
+internal data class ResolveOutcome(
+    val provider: String,
+    val audio: ResolvedAudio?,
+    val error: Throwable?,
+)
+
+/** 并行取链的候选结果流：每个音源完成一条就产出一条结果，结束时 [next] 返回 null。 */
+internal class ResolveSession internal constructor(
+    private val channel: ReceiveChannel<ResolveOutcome>,
+    private val job: Job,
+) {
+    suspend fun next(): ResolveOutcome? = try {
+        channel.receive()
+    } catch (_: ClosedReceiveChannelException) {
+        null
+    }
+
+    fun cancel() {
+        job.cancel()
+        channel.cancel()
     }
 }

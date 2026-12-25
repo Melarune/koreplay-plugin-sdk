@@ -108,8 +108,32 @@ internal object Http {
         }
     }
 
-    /** 供 LX 脚本桥使用的原始请求：不抛 HTTP 异常，非 2xx 也返回状态码与响应体。 */
-    fun requestRaw(
+    /**
+     * 探测音频直链是否可直接播放：跟随重定向并只请求 1 字节（Range: bytes=0-1），
+     * 确认不是网页/JSON/错误页。可用时返回跟随重定向后的最终地址（交给 MediaPlayer 更稳），
+     * 否则返回 null（由调用方改试其他音源）。
+     */
+    fun probeAudio(url: String, timeoutSec: Int = 8): String? {
+        val timeout = timeoutSec.coerceIn(1, 20).toLong() * 1000L
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Range", "bytes=0-1")
+                .get()
+                .build()
+            client(timeout, true).newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val type = response.header("Content-Type").orEmpty().lowercase()
+                if (type.startsWith("text/") || type.contains("json") || type.contains("html")) return null
+                response.request().url().toString()
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 供 LX 脚本桥使用的原始请求：不抛 HTTP 异常，非 2xx 也返回状态码与响应体。 */    fun requestRaw(
         url: String,
         method: String,
         headers: Map<String, String>,

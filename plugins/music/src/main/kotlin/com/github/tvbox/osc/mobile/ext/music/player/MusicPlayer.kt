@@ -11,6 +11,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -23,10 +24,13 @@ import androidx.media.app.NotificationCompat as MediaNotificationCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import com.github.tvbox.osc.mobile.ext.music.data.Http
 import com.github.tvbox.osc.mobile.ext.music.data.MusicRepository
 import com.github.tvbox.osc.mobile.ext.music.model.Lyrics
 import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
 import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.resolver.ResolveOutcome
+import com.github.tvbox.osc.mobile.ext.music.resolver.ResolveSession
 import com.github.tvbox.osc.mobile.ext.music.store.LibraryStore
 import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +107,13 @@ internal class MusicPlayer(
     private var mediaPlayer: MediaPlayer? = null
     private var loadToken = 0
     private var resolveJob: Job? = null
+    private var candidateSession: ResolveSession? = null
+    private val pendingAudio = ArrayDeque<ResolvedAudio>()
+    private var activeAudio: ResolvedAudio? = null
+    private var resolutionDone = false
+    private var overallTimeout: Runnable? = null
+    private var prepareTimeout: Runnable? = null
+    private val attemptNotes = ArrayList<String>()
     private var session: MediaSessionCompat? = null
     private var focusRequest: AudioFocusRequest? = null
     private var resumeOnFocusGain = false
@@ -244,8 +255,7 @@ internal class MusicPlayer(
 
     fun stop() {
         loadToken++
-        resolveJob?.cancel()
-        resolveJob = null
+        cancelResolution()
         releasePlayer()
         abandonFocus()
         status = PlayerStatus.IDLE
@@ -272,8 +282,7 @@ internal class MusicPlayer(
         if (released) return
         released = true
         loadToken++
-        resolveJob?.cancel()
-        resolveJob = null
+        cancelResolution()
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         releasePlayer()
@@ -299,20 +308,13 @@ internal class MusicPlayer(
         lyricsLoading = true
         positionMs = 0L
         durationMs = song.durationSec * 1000L
+        cancelResolution()
         releasePlayer()
         library.addHistory(song)
         updateSession(PlaybackStateCompat.STATE_BUFFERING)
         updateNotification()
         loadLyrics(song, token)
-        resolveJob?.cancel()
-        resolveJob = scope.launch {
-            val result = runCatching { repository.resolve(song) }
-            mainHandler.post {
-                if (released || token != loadToken) return@post
-                result.onSuccess { audio -> beginPlayback(song, audio, token) }
-                    .onFailure { error -> onResolveFailed(error) }
-            }
-        }
+        startResolution(song, token)
     }
 
     private fun loadLyrics(song: Song, token: Int) {
@@ -326,11 +328,90 @@ internal class MusicPlayer(
         }
     }
 
-    private fun beginPlayback(song: Song, audio: ResolvedAudio, token: Int) {
+    /**
+     * 打开多源并行取链并逐个消费候选：某个音源先给出直链就先探测并试播；
+     * 直链不可用、MediaPlayer 报错或缓冲超时就自动换下一个候选，直到成功或全部失败。
+     * 这样即使并行竞速里最快的音源返回了坏地址，也不会一直卡在缓冲。
+     */
+    private fun startResolution(song: Song, token: Int) {
+        val session = repository.openCandidates(song, scope)
+        candidateSession = session
+        val deadline = Runnable {
+            if (released || token != loadToken) return@Runnable
+            if (status == PlayerStatus.PLAYING || status == PlayerStatus.PAUSED) return@Runnable
+            failPlayback("取流超时" + attemptSuffix())
+        }
+        overallTimeout = deadline
+        mainHandler.postDelayed(deadline, TOTAL_TIMEOUT_MS)
+        resolveJob = scope.launch {
+            while (true) {
+                val outcome = session.next() ?: break
+                mainHandler.post {
+                    if (released || token != loadToken) return@post
+                    onResolveOutcome(token, outcome)
+                }
+            }
+            mainHandler.post {
+                if (released || token != loadToken) return@post
+                resolutionDone = true
+                if (activeAudio == null && pendingAudio.isEmpty() &&
+                    status != PlayerStatus.PLAYING && status != PlayerStatus.PAUSED
+                ) {
+                    failPlayback(lastFailureText())
+                }
+            }
+        }
+    }
+
+    private fun onResolveOutcome(token: Int, outcome: ResolveOutcome) {
+        if (released || token != loadToken) return
+        val audio = outcome.audio
+        if (audio != null) {
+            pendingAudio.addLast(audio)
+            pumpAttempts(token)
+        } else {
+            noteAttempt(outcome.provider, outcome.error?.message ?: "无可用结果")
+        }
+    }
+
+    private fun pumpAttempts(token: Int) {
+        if (released || token != loadToken) return
+        if (activeAudio != null) return
+        if (status == PlayerStatus.PLAYING || status == PlayerStatus.PAUSED) return
+        if (currentSong == null) return
+        val next = pendingAudio.removeFirstOrNull() ?: return
+        activeAudio = next
+        status = PlayerStatus.PREPARING
+        resolvedProvider = next.provider
+        resolvedQuality = next.quality
+        updateSession(PlaybackStateCompat.STATE_BUFFERING)
+        updateNotification()
+        scope.launch {
+            val finalUrl = Http.probeAudio(next.url)
+            mainHandler.post {
+                if (released || token != loadToken || activeAudio !== next) return@post
+                if (finalUrl.isNullOrBlank()) {
+                    onAttemptFailed(token, next, "地址不可用")
+                } else {
+                    val resolved = next.copy(url = finalUrl)
+                    activeAudio = resolved
+                    beginPlayback(resolved, token)
+                }
+            }
+        }
+    }
+
+    private fun beginPlayback(audio: ResolvedAudio, token: Int) {
         resolvedProvider = audio.provider
         resolvedQuality = audio.quality
         status = PlayerStatus.PREPARING
         ensureSession()
+        val watchdog = Runnable {
+            if (released || token != loadToken || activeAudio !== audio) return@Runnable
+            onAttemptFailed(token, audio, "缓冲超时")
+        }
+        prepareTimeout = watchdog
+        mainHandler.postDelayed(watchdog, PREPARE_TIMEOUT_MS)
         try {
             val player = MediaPlayer()
             mediaPlayer = player
@@ -340,15 +421,19 @@ internal class MusicPlayer(
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build(),
             )
-            player.setDataSource(audio.url)
+            player.setDataSource(appContext, Uri.parse(audio.url), mapOf("User-Agent" to Http.UA))
             player.setOnPreparedListener { mp ->
-                if (released || token != loadToken) {
+                if (released || token != loadToken || activeAudio !== audio) {
                     releasePlayer()
                     return@setOnPreparedListener
                 }
+                cancelPrepareTimeout()
                 val mpDuration = runCatching { mp.duration.toLong() }.getOrDefault(0L)
                 if (mpDuration > 0L) durationMs = mpDuration
+                activeAudio = null
+                errorMessage = null
                 status = PlayerStatus.PLAYING
+                finishResolution()
                 requestFocus()
                 runCatching { mp.start() }
                 startTicker()
@@ -360,29 +445,91 @@ internal class MusicPlayer(
             }
             player.setOnErrorListener { _, what, extra ->
                 if (!released && token == loadToken) {
-                    onPlaybackError("播放失败（$what/$extra）")
+                    if (activeAudio === audio) onAttemptFailed(token, audio, "播放失败（$what/$extra）")
+                    else onPlaybackError("播放失败（$what/$extra）")
                 }
                 true
             }
             player.prepareAsync()
         } catch (e: Throwable) {
-            onPlaybackError(e.message ?: "无法打开音频")
+            onAttemptFailed(token, audio, e.message ?: "无法打开音频")
         }
     }
 
-    private fun onResolveFailed(error: Throwable) {
-        status = PlayerStatus.ERROR
-        errorMessage = error.message?.takeIf { it.isNotBlank() } ?: "暂无可用音源"
+    private fun onAttemptFailed(token: Int, audio: ResolvedAudio, reason: String) {
+        if (released || token != loadToken) return
+        noteAttempt(audio.provider, reason)
+        cancelPrepareTimeout()
+        releasePlayer()
+        activeAudio = null
+        status = PlayerStatus.RESOLVING
+        updateSession(PlaybackStateCompat.STATE_BUFFERING)
+        updateNotification()
+        pumpAttempts(token)
+        if (activeAudio == null && pendingAudio.isEmpty() && resolutionDone) {
+            failPlayback(lastFailureText())
+        }
+    }
+
+    private fun finishResolution() {
+        candidateSession?.cancel()
+        candidateSession = null
+        resolveJob?.cancel()
+        resolveJob = null
+        pendingAudio.clear()
+        overallTimeout?.let { mainHandler.removeCallbacks(it) }
+        overallTimeout = null
+    }
+
+    private fun cancelResolution() {
+        finishResolution()
+        activeAudio = null
+        resolutionDone = false
+        attemptNotes.clear()
+        cancelPrepareTimeout()
+    }
+
+    private fun cancelPrepareTimeout() {
+        prepareTimeout?.let { mainHandler.removeCallbacks(it) }
+        prepareTimeout = null
+    }
+
+    private fun noteAttempt(provider: String, message: String) {
+        val label = provider.ifBlank { "取链" }
+        val text = "$label: ${message.trim().ifBlank { "失败" }.take(40)}"
+        if (attemptNotes.size >= MAX_ATTEMPTS) attemptNotes.removeAt(0)
+        attemptNotes.add(text)
+    }
+
+    private fun lastFailureText(): String {
+        val detail = attemptNotes.takeLast(3).joinToString("；")
+        return if (detail.isBlank()) "暂无可用音源" else "暂无可用音源（$detail）"
+    }
+
+    private fun attemptSuffix(): String {
+        val detail = attemptNotes.takeLast(3).joinToString("；")
+        return if (detail.isBlank()) "" else "（$detail）"
+    }
+
+    private fun failPlayback(message: String) {
+        loadToken++
+        cancelResolution()
+        releasePlayer()
+        abandonFocus()
         lyricsLoading = false
+        status = PlayerStatus.ERROR
+        errorMessage = message
         updateSession(PlaybackStateCompat.STATE_ERROR)
         updateNotification()
     }
 
     private fun onPlaybackError(message: String) {
+        loadToken++
+        cancelResolution()
         releasePlayer()
+        abandonFocus()
         status = PlayerStatus.ERROR
         errorMessage = message
-        abandonFocus()
         updateSession(PlaybackStateCompat.STATE_ERROR)
         updateNotification()
     }
@@ -446,6 +593,7 @@ internal class MusicPlayer(
 
     private fun releasePlayer() {
         mainHandler.removeCallbacks(ticker)
+        cancelPrepareTimeout()
         val mp = mediaPlayer
         mediaPlayer = null
         if (mp != null) {
@@ -648,6 +796,13 @@ internal class MusicPlayer(
         private const val CHANNEL_ID = "jingplay_music_playback"
         private const val NOTIFICATION_ID = 0x4D555349
         private const val TICK_MS = 400L
+
+        /** 单次 MediaPlayer 准备超时：超过视为该候选地址卡死，换下一个音源候选。 */
+        private const val PREPARE_TIMEOUT_MS = 10_000L
+
+        /** 整次点播（取链 + 探测 + 缓冲）总超时：超过必给错误提示，不会无限转圈。 */
+        private const val TOTAL_TIMEOUT_MS = 30_000L
+        private const val MAX_ATTEMPTS = 12
         private const val ACTION_TOGGLE = "com.github.tvbox.osc.mobile.ext.music.action.TOGGLE"
         private const val ACTION_PREV = "com.github.tvbox.osc.mobile.ext.music.action.PREV"
         private const val ACTION_NEXT = "com.github.tvbox.osc.mobile.ext.music.action.NEXT"

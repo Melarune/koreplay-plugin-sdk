@@ -10,8 +10,10 @@ import com.github.tvbox.osc.mobile.ext.music.model.Rank
 import com.github.tvbox.osc.mobile.ext.music.model.RankDetail
 import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
 import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.resolver.ResolveSession
 import com.github.tvbox.osc.mobile.ext.music.resolver.UrlResolver
 import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
+import kotlinx.coroutines.CoroutineScope
 
 /** 音乐业务入口：聚合五个平台的数据源与多源取链，供界面与播放器调用。 */
 internal class MusicRepository(
@@ -52,6 +54,10 @@ internal class MusicRepository(
     suspend fun lyrics(song: Song): Lyrics = source(song.platform).lyrics(song)
 
     suspend fun resolve(song: Song): ResolvedAudio = resolver.resolve(song, settings.quality)
+
+    /** 打开多源并行取链的候选流，供播放器逐个尝试（首个地址不可用时自动换下一个）。 */
+    fun openCandidates(song: Song, scope: CoroutineScope): ResolveSession =
+        resolver.openCandidates(song, settings.quality, scope)
 
     fun providerNames(platform: Platform): List<String> = resolver.providerNames(platform)
 

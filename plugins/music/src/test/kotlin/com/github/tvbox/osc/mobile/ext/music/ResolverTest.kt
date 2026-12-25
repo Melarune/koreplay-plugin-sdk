@@ -13,12 +13,17 @@ import com.github.tvbox.osc.mobile.ext.music.resolver.LxUrlFetcher
 import com.github.tvbox.osc.mobile.ext.music.resolver.MiguOfficialProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.NeteaseOfficialProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.NianxinProvider
+import com.github.tvbox.osc.mobile.ext.music.resolver.ResolveOutcome
 import com.github.tvbox.osc.mobile.ext.music.resolver.UrlResolver
 import com.github.tvbox.osc.mobile.ext.music.resolver.VkeysProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.normalizeQualityKey
 import com.github.tvbox.osc.mobile.ext.music.resolver.qualityFromAudioUrl
 import com.github.tvbox.osc.mobile.ext.music.resolver.qualityFromKbps
 import com.github.tvbox.osc.mobile.ext.music.store.ResolverConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -221,5 +226,46 @@ class ResolverTest {
         assertEquals("快音源", audio.provider)
         assertEquals("https://fast.example/song.mp3", audio.url)
         assertTrue("并行竞速应迅速返回，实际耗时 ${elapsedMs}ms", elapsedMs < 500L)
+    }
+
+    @Test
+    fun openCandidatesStreamsFastSuccessWithoutWaitingForSlowAndFailingSources() = runBlocking {
+        val slow = UrlSourceDef("imported-slow", "慢音源", UrlSourceKind.LX, "", builtin = false)
+        val fast = UrlSourceDef("imported-fast", "快音源", UrlSourceKind.LX, "", builtin = false)
+        val failing = UrlSourceDef("imported-fail", "失败音源", UrlSourceKind.LX, "", builtin = false)
+        val fetchers = mapOf<String, LxUrlFetcher>(
+            slow.id to LxUrlFetcher { _, _, _ ->
+                delay(3_000)
+                null
+            },
+            fast.id to LxUrlFetcher { _, _, _ -> "https://fast.example/a.mp3" },
+            failing.id to LxUrlFetcher { _, _, _ -> throw IllegalStateException("boom") },
+        )
+        val config = ResolverConfig(
+            enabledSources = setOf(slow.id, fast.id, failing.id),
+            sources = listOf(slow, fast, failing),
+        )
+        val resolver = UrlResolver({ config }, { id -> fetchers[id] })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val session = resolver.openCandidates(Song(Platform.QQ, "x", "测试", "歌手"), Quality.HIGH, scope)
+            val outcomes = ArrayList<ResolveOutcome>()
+            val started = System.nanoTime()
+            while (true) {
+                val outcome = session.next() ?: break
+                outcomes.add(outcome)
+                if (outcome.audio != null) {
+                    session.cancel()
+                    break
+                }
+            }
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            val winner = outcomes.firstOrNull { it.audio != null }
+            assertEquals("快音源", winner?.audio?.provider)
+            assertEquals("https://fast.example/a.mp3", winner?.audio?.url)
+            assertTrue("候选流应在慢音源结束前给出结果，实际耗时 ${elapsedMs}ms", elapsedMs < 1_500L)
+        } finally {
+            scope.cancel()
+        }
     }
 }

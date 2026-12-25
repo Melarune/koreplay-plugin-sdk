@@ -1203,21 +1203,22 @@ private fun MiniPlayerCapsule(state: MusicAppState) {
                 )
                 Spacer(Modifier.height(1.dp))
                 val sub = when {
-                    lyricLine.isNotBlank() -> lyricLine
                     player.status == PlayerStatus.RESOLVING -> "正在解析音源…"
                     player.status == PlayerStatus.PREPARING -> "正在缓冲…"
                     player.status == PlayerStatus.ERROR -> player.errorMessage ?: "播放失败"
+                    lyricLine.isNotBlank() -> lyricLine
                     else -> song.artistLine()
                 }
+                val subIsLyric = lyricLine.isNotBlank() && sub == lyricLine
                 Text(
                     sub,
                     color = when {
-                        lyricLine.isNotBlank() -> palette.npLyricOn
+                        subIsLyric -> palette.npLyricOn
                         player.status == PlayerStatus.ERROR -> Color(0xFFE5534B)
                         else -> palette.secondary
                     },
-                    fontSize = if (lyricLine.isNotBlank()) 13.sp else 12.sp,
-                    fontWeight = if (lyricLine.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = if (subIsLyric) 13.sp else 12.sp,
+                    fontWeight = if (subIsLyric) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
