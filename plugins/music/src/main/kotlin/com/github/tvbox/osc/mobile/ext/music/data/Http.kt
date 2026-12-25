@@ -133,7 +133,21 @@ internal object Http {
         }
     }
 
-    /** 供 LX 脚本桥使用的原始请求：不抛 HTTP 异常，非 2xx 也返回状态码与响应体。 */    fun requestRaw(
+    /** 下载二进制内容（封面海报等），失败返回 null；不抛异常以免阻塞海报墙绘制。 */
+    fun getBytes(url: String, headers: Map<String, String> = emptyMap(), timeoutSec: Int = 10): ByteArray? {
+        if (url.isBlank()) return null
+        return try {
+            client(timeoutSec.coerceIn(1, 20)).newCall(Request.Builder().url(url).applyHeaders(headers).get().build()).execute().use { response ->
+                if (!response.isSuccessful) return null
+                response.body()?.bytes()
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 供 LX 脚本桥使用的原始请求：不抛 HTTP 异常，非 2xx 也返回状态码与响应体。 */
+    fun requestRaw(
         url: String,
         method: String,
         headers: Map<String, String>,

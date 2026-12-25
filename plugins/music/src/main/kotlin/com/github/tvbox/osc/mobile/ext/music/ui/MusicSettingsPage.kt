@@ -6,8 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,12 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Text
@@ -32,7 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -154,15 +163,25 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                         "${source.platformsLabel} · ${source.detail}",
                                         color = palette.secondary,
                                         fontSize = MusicTokens.Tiny,
-                                        maxLines = 2,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        "${source.description} · ${source.status}",
+                                        source.description,
                                         color = palette.tertiary,
                                         fontSize = MusicTokens.Tiny,
-                                        maxLines = 2,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    val statusFailed = source.status.startsWith("初始化失败")
+                                    Text(
+                                        source.status,
+                                        color = if (statusFailed) Color(0xFFE5534B) else palette.tertiary,
+                                        fontSize = MusicTokens.Tiny,
+                                        lineHeight = 15.sp,
+                                        maxLines = if (statusFailed) 4 else 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -197,12 +216,68 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                             Spacer(Modifier.width(8.dp))
                             MusicPillButton("重建运行时", onClick = { state.reloadLxNow() }, filled = false, height = 32.dp)
                         }
-                        if (state.lxLogs.isNotEmpty()) {
+                        if (state.lxErrors.isNotEmpty() || state.lxLogs.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
                             MusicDivider()
                             Spacer(Modifier.height(8.dp))
-                            state.lxLogs.forEach { log ->
-                                Text(log, color = palette.tertiary, fontSize = MusicTokens.Tiny, maxLines = 2)
+                            if (state.lxErrors.isNotEmpty()) {
+                                Text(
+                                    "初始化失败详情",
+                                    color = Color(0xFFE5534B),
+                                    fontSize = MusicTokens.Footnote,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.bg)
+                                        .border(0.5.dp, Color(0xFFE5534B).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    state.lxErrors.forEach { error ->
+                                        Text(
+                                            error,
+                                            color = Color(0xFFE5534B),
+                                            fontSize = MusicTokens.Tiny,
+                                            lineHeight = 16.sp,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            if (state.lxLogs.isNotEmpty()) {
+                                Text(
+                                    "LX 运行日志（最近 ${state.lxLogs.size} 条，可上下滚动查看完整报错）",
+                                    color = palette.secondary,
+                                    fontSize = MusicTokens.Footnote,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 260.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.bg)
+                                        .border(0.5.dp, palette.glassBorder, RoundedCornerShape(10.dp))
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(10.dp),
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        state.lxLogs.forEach { log ->
+                                            Text(
+                                                log,
+                                                color = if (log.startsWith("[error]")) Color(0xFFE5534B) else palette.secondary,
+                                                fontSize = 10.sp,
+                                                lineHeight = 15.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

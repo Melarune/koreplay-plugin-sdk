@@ -218,12 +218,17 @@ internal class MusicAppState(context: Context) {
         private set
     var lxLogs by mutableStateOf<List<String>>(emptyList())
         private set
+    var lxErrors by mutableStateOf<List<String>>(emptyList())
+        private set
     var lxImportBusy by mutableStateOf(false)
         private set
 
     init {
-        // 后台预热 LX 运行时，避免首次点播时才加载脚本造成等待
-        scope.launch { runCatching { lxManager.prewarm() } }
+        // 后台预热 LX 运行时，避免首次点播时才加载脚本造成等待；完成后刷新设置页的状态与日志。
+        scope.launch {
+            runCatching { lxManager.prewarm() }
+            main.post { runCatching { refreshSettings() } }
+        }
     }
 
     fun consumeMessage() {
@@ -634,11 +639,11 @@ internal class MusicAppState(context: Context) {
         audioSources = buildAudioSources()
         val enabledCount = audioSources.count { it.enabled && it.hasScript }
         val lxRunning = audioSources.count { it.enabled && it.hasScript && it.status == "运行中" }
-        lxStatusText = "已启用 $enabledCount 个音源" + if (lxRunning > 0) "（$lxRunning 个 LX 运行时运行中）" else ""
-        lxLogs = lxManager.logsSnapshot()
-        if (lxLogs.isEmpty()) {
-            lxManager.lastError()?.let { lxStatusText = "$lxStatusText · 初始化失败：$it" }
-        }
+        lxErrors = lxManager.errorMessages()
+        lxLogs = lxManager.logsSnapshot(40)
+        lxStatusText = "已启用 $enabledCount 个音源" +
+            (if (lxRunning > 0) "（$lxRunning 个 LX 运行时运行中）" else "") +
+            (if (lxErrors.isNotEmpty()) " · ${lxErrors.size} 个音源初始化失败" else "")
     }
 
     private fun buildAudioSources(): List<AudioSourceUiState> {
@@ -762,6 +767,11 @@ internal class MusicAppState(context: Context) {
         val item = settings.upsertImportedScript(cleaned, origin, fallbackName)
         settings.setSourceEnabled(item.id, true)
         lxManager.close(item.id)
+        // 导入后立即在后台试加载一次，尽早暴露脚本本身的错误（不再等到首次取链）。
+        scope.launch {
+            runCatching { lxManager.runtimeFor(item.id) }
+            main.post { runCatching { refreshSettings() } }
+        }
         return item
     }
 

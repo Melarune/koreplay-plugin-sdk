@@ -40,7 +40,9 @@ class SourceParsersTest {
         assertEquals(Platform.QQ, first.platform)
         assertTrue(first.id.isNotBlank())
         assertTrue(first.name.isNotBlank())
+        // QQ 接口的 dissname 带 <em> 高亮标签，展示前必须去掉。
         assertFalse(first.name.contains("<"))
+        assertTrue("QQ 歌单名不应残留 em 标签", playlists.none { it.name.contains("<em>") || it.name.contains("</em>") })
     }
 
     @Test
@@ -48,6 +50,7 @@ class SourceParsersTest {
         val ranks = QQSource.parseRanks(Samples.text("qq_ranks.json"))
         assertTrue("QQ 榜单应有结果", ranks.size >= 5)
         assertTrue(ranks.all { it.id.isNotBlank() && it.name.isNotBlank() })
+        assertTrue("QQ 榜单名不应残留 em 标签", ranks.none { it.name.contains("<") })
         val songs = QQSource.parseRankSongs(Samples.text("qq_rank_detail.json"))
         assertTrue("QQ 榜单歌曲应有结果", songs.size >= 20)
         assertTrue(songs.all { it.id.isNotBlank() && it.name.isNotBlank() })

@@ -197,7 +197,7 @@ internal class QQSource : MusicSource {
                 Playlist(
                     platform = Platform.QQ,
                     id = id,
-                    name = item.str("dissname").ifBlank { "未命名歌单" },
+                    name = stripTags(item.str("dissname")).trim().ifBlank { "未命名歌单" },
                     cover = item.str("logo"),
                     creator = item.str("nickname"),
                     trackCount = item.int("songnum"),
@@ -223,7 +223,7 @@ internal class QQSource : MusicSource {
                         Rank(
                             platform = Platform.QQ,
                             id = id,
-                            name = item.str("title").ifBlank { "榜单" },
+                            name = stripTags(item.str("title")).trim().ifBlank { "榜单" },
                             cover = item.str("headPicUrl"),
                             updateTime = item.str("updateTime").ifBlank { item.str("period") },
                             description = item.str("intro"),
@@ -250,9 +250,9 @@ internal class QQSource : MusicSource {
                 Song(
                     platform = Platform.QQ,
                     id = mid,
-                    name = data.str("songname").ifBlank { data.str("songorig") },
+                    name = stripTags(data.str("songname").ifBlank { data.str("songorig") }).trim(),
                     artist = joinSingers(data.arr("singer")),
-                    album = data.str("albumname"),
+                    album = stripTags(data.str("albumname")).trim(),
                     albumId = albumMid,
                     cover = coverUrl(albumMid),
                     durationSec = data.int("interval"),
@@ -269,7 +269,7 @@ internal class QQSource : MusicSource {
                 playlist = Playlist(
                     platform = Platform.QQ,
                     id = dirinfo.str("id"),
-                    name = dirinfo.str("title").ifBlank { "QQ音乐歌单" },
+                    name = stripTags(dirinfo.str("title")).trim().ifBlank { "QQ音乐歌单" },
                     cover = dirinfo.str("picurl"),
                     creator = dirinfo.str("host_nick").ifBlank { dirinfo.str("creator") },
                     trackCount = if (total > 0) total else songs.size,
@@ -306,13 +306,13 @@ internal class QQSource : MusicSource {
             val album = item.obj("album")
             val albumMid = album?.str("mid").orEmpty()
             val mediaMid = item.obj("file")?.str("media_mid").orEmpty()
-            val name = item.str("name").ifBlank { item.str("title") }
+            val name = stripTags(item.str("name").ifBlank { item.str("title") }).trim()
             return Song(
                 platform = Platform.QQ,
                 id = mid,
                 name = name.ifBlank { "未知歌曲" },
                 artist = joinSingers(item.arr("singer")),
-                album = album?.str("name")?.ifBlank { album.str("title") }.orEmpty(),
+                album = stripTags(album?.str("name")?.ifBlank { album.str("title") }.orEmpty()).trim(),
                 albumId = albumMid,
                 cover = coverUrl(albumMid),
                 durationSec = item.int("interval"),
@@ -325,7 +325,7 @@ internal class QQSource : MusicSource {
             return array.mapNotNull { element ->
                 if (!element.isJsonObject) return@mapNotNull null
                 val obj = element.asJsonObject
-                obj.str("name").ifBlank { obj.str("title") }.ifBlank { null }
+                obj.str("name").ifBlank { obj.str("title") }.let(::stripTags).trim().ifBlank { null }
             }.joinToString(" / ")
         }
 

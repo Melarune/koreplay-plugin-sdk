@@ -97,7 +97,16 @@ class LxScriptTest {
         assertTrue(js.contains("__host_send"))
         assertTrue(js.contains("lx.EVENT_NAMES"))
         assertTrue(js.contains("lx.utils.crypto.md5"))
+        assertTrue(js.contains("aesEncrypt"))
+        assertTrue(js.contains("rsaEncrypt"))
+        assertTrue(js.contains("__host_aes"))
+        assertTrue(js.contains("__host_rsa"))
+        assertTrue(js.contains("URLSearchParams"))
+        assertTrue(js.contains("Buffer"))
+        assertTrue(js.contains("replaceAll"))
         assertTrue(js.contains("setTimeout"))
+        // 前导层里的定时器/HTTP 必须异步排队，避免顶层脚本求值时同步阻塞网络。
+        assertTrue(js.contains("scheduleTask"))
         assertFalse(js.contains("$"))
     }
 
