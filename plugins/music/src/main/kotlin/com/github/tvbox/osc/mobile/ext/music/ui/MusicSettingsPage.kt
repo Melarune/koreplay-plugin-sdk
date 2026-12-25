@@ -130,7 +130,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                 item {
                     SettingsGroup("音源管理") {
                         Text(
-                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时所有已启用音源同时并行竞速，首个返回有效直链的音源立即播放。导入的每个 LX 脚本都会追加为独立音源，可单独开关或移除。",
+                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时所有已启用音源同时并行竞速，首个返回有效直链的音源立即播放。内置直连兜底可在下方「高级取链配置」整体关闭。导入的每个 LX 脚本都会追加为独立音源，可单独开关或移除。",
                             color = palette.secondary,
                             fontSize = MusicTokens.Footnote,
                             lineHeight = 17.sp,
@@ -261,6 +261,15 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
 
                 item {
                     SettingsGroup("高级取链配置") {
+                        SettingsSwitchRow(
+                            title = "启用内置直连兜底",
+                            subtitle = "HYW、vkeys、收集聚合、酷我官方、网易官方、咪咕官方；关闭后只使用上方已启用的音源（LX/API）取链",
+                            checked = state.directEnabled,
+                            onCheckedChange = { state.updateDirectEnabled(it) },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        MusicDivider()
+                        Spacer(Modifier.height(8.dp))
                         Row(
                             Modifier.fillMaxWidth().rowClick { showAdvanced = !showAdvanced },
                             verticalAlignment = Alignment.CenterVertically,

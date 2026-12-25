@@ -149,6 +149,8 @@ internal class MusicAppState(context: Context) {
         private set
     var wyOfficial by mutableStateOf(settings.wyOfficial)
         private set
+    var directEnabled by mutableStateOf(settings.directEnabled)
+        private set
     var audioSources by mutableStateOf<List<AudioSourceUiState>>(emptyList())
         private set
     var lxStatusText by mutableStateOf("")
@@ -438,6 +440,7 @@ internal class MusicAppState(context: Context) {
         quality = settings.quality
         mediaSessionEnabled = settings.mediaSessionEnabled
         wyOfficial = settings.wyOfficial
+        directEnabled = settings.directEnabled
         importedScripts = settings.importedScripts()
         audioSources = buildAudioSources()
         val enabledCount = audioSources.count { it.enabled && it.hasScript }
@@ -530,6 +533,13 @@ internal class MusicAppState(context: Context) {
         settings.wyOfficial = enabled
         wyOfficial = enabled
         message = if (enabled) "已开启网易官方取链" else "已关闭网易官方取链"
+    }
+
+    /** 整体开关内置直连兜底接口；关闭后只使用音源管理中已启用的音源取链。 */
+    fun updateDirectEnabled(enabled: Boolean) {
+        settings.directEnabled = enabled
+        directEnabled = enabled
+        message = if (enabled) "已启用内置直连兜底" else "已关闭内置直连兜底，仅使用已启用音源"
     }
 
     /** 校验并写入一条导入脚本（调用方负责线程切换）。返回条目；校验失败返回 null。 */
@@ -645,6 +655,7 @@ internal class MusicAppState(context: Context) {
     fun resetResolverDefaults() {
         settings.resetResolverDefaults()
         wyOfficial = settings.wyOfficial
+        directEnabled = settings.directEnabled
         message = "取链接口已恢复默认"
     }
 

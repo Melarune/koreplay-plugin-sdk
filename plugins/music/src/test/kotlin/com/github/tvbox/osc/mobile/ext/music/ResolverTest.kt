@@ -163,6 +163,19 @@ class ResolverTest {
     }
 
     @Test
+    fun directFallbackCanBeDisabledAsAWhole() {
+        val resolver = UrlResolver({ ResolverConfig() })
+        val noDirect = ResolverConfig(directEnabled = false)
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.QQ, noDirect))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUWO, noDirect))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.NETEASE, noDirect))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.KUGOU, noDirect))
+        assertEquals(listOf("松间听雨"), resolver.providerNames(Platform.MIGU, noDirect))
+        // 音源全部关闭且关闭直连兜底时没有可用音源
+        assertTrue(resolver.providerNames(Platform.QQ, ResolverConfig(enabledSources = emptySet(), directEnabled = false)).isEmpty())
+    }
+
+    @Test
     fun enabledSourcesAreAppendedBeforeLegacyFallbackAndCanBeToggled() {
         val importedA = UrlSourceDef("imported-a", "自定义脚本", UrlSourceKind.LX, "导入自 a.js", builtin = false)
         val importedB = UrlSourceDef("imported-b", "第二个脚本", UrlSourceKind.LX, "导入自 b.js", builtin = false)

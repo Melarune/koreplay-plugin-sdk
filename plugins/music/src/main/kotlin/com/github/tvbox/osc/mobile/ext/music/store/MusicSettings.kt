@@ -16,6 +16,8 @@ internal data class ResolverConfig(
     val cyapiApi: String = MusicSettings.DEFAULT_CYAPI_API,
     val kwMobiApi: String = MusicSettings.DEFAULT_KW_MOBI_API,
     val wyOfficial: Boolean = true,
+    /** 是否启用内置直连兜底（HYW / vkeys / 收集聚合 / 酷我官方 / 网易官方 / 咪咕官方）。 */
+    val directEnabled: Boolean = true,
     /** 当前启用的音源 id 集合（内置 4 源 + 导入脚本），默认四个内置音源全部启用。 */
     val enabledSources: Set<String> = BuiltinUrlSources.defaultEnabledIds,
     /** 参与取链的音源定义列表（内置 4 源 + 每个导入脚本各一条）。 */
@@ -63,6 +65,11 @@ internal class MusicSettings(context: Context) {
     var wyOfficial: Boolean
         get() = prefs.getBoolean(KEY_WY_OFFICIAL, true)
         set(value) = prefs.edit().putBoolean(KEY_WY_OFFICIAL, value).apply()
+
+    /** 是否启用内置直连兜底接口；关闭后只用音源管理里启用的音源（LX/API）取链。 */
+    var directEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DIRECT_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_DIRECT_ENABLED, value).apply()
 
     /** 导入的自定义 LX 脚本列表；支持导入多个，每个脚本独立成为一个音源。 */
     fun importedScripts(): List<ImportedLxScript> = synchronized(importedLock) {
@@ -126,6 +133,7 @@ internal class MusicSettings(context: Context) {
         cyapiApi = cyapiApi,
         kwMobiApi = kwMobiApi,
         wyOfficial = wyOfficial,
+        directEnabled = directEnabled,
         enabledSources = enabledSourceIds(),
         sources = sourceDefs(),
     )
@@ -134,6 +142,7 @@ internal class MusicSettings(context: Context) {
         prefs.edit()
             .remove(KEY_HYW_API).remove(KEY_HYW_KEY).remove(KEY_VKEYS_API)
             .remove(KEY_CYAPI_API).remove(KEY_KW_MOBI_API).remove(KEY_WY_OFFICIAL)
+            .remove(KEY_DIRECT_ENABLED)
             .apply()
     }
 
@@ -159,6 +168,7 @@ internal class MusicSettings(context: Context) {
         private const val KEY_CYAPI_API = "music_cyapi_api"
         private const val KEY_KW_MOBI_API = "music_kw_mobi_api"
         private const val KEY_WY_OFFICIAL = "music_wy_official"
+        private const val KEY_DIRECT_ENABLED = "music_direct_enabled"
         private const val KEY_SOURCE_PREFIX = "music_source_enabled_"
     }
 }

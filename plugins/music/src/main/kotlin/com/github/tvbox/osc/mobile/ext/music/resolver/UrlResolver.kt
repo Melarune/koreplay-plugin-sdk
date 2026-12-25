@@ -135,26 +135,28 @@ internal class UrlResolver(
             }
         }
 
-        // 2. 内置直连兜底（高级取链配置可改地址/密钥），与音源并行参与竞速
-        val hyw = HywProvider(config.hywApi, config.hywKey)
-        when (platform) {
-            Platform.QQ -> {
-                list += hyw
-                list += VkeysProvider(config.vkeysApi)
-                list += CyapiProvider(config.cyapiApi)
-            }
-            Platform.KUWO -> {
-                list += KuwoMobiProvider(config.kwMobiApi)
-                list += hyw
-            }
-            Platform.NETEASE -> {
-                if (config.wyOfficial) list += NeteaseOfficialProvider()
-            }
-            Platform.KUGOU -> {
-                list += hyw
-            }
-            Platform.MIGU -> {
-                list += MiguOfficialProvider()
+        // 2. 内置直连兜底（高级取链配置可改地址/密钥，也可整体关闭），与音源并行参与竞速
+        if (config.directEnabled) {
+            val hyw = HywProvider(config.hywApi, config.hywKey)
+            when (platform) {
+                Platform.QQ -> {
+                    list += hyw
+                    list += VkeysProvider(config.vkeysApi)
+                    list += CyapiProvider(config.cyapiApi)
+                }
+                Platform.KUWO -> {
+                    list += KuwoMobiProvider(config.kwMobiApi)
+                    list += hyw
+                }
+                Platform.NETEASE -> {
+                    if (config.wyOfficial) list += NeteaseOfficialProvider()
+                }
+                Platform.KUGOU -> {
+                    list += hyw
+                }
+                Platform.MIGU -> {
+                    list += MiguOfficialProvider()
+                }
             }
         }
         return list
