@@ -1,6 +1,7 @@
 package com.github.tvbox.osc.mobile.ext.music.ui
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -135,6 +136,8 @@ internal class MusicAppState(context: Context) {
         private set
     var lxStatusText by mutableStateOf("")
         private set
+    var lxCustomName by mutableStateOf("")
+        private set
     var lxLogs by mutableStateOf<List<String>>(emptyList())
         private set
     var lxImportBusy by mutableStateOf(false)
@@ -223,7 +226,7 @@ internal class MusicAppState(context: Context) {
                 ranksLoading = false
                 result.onSuccess { list ->
                     ranks = list
-                    ranksError = if (list.isEmpty()) "该平台暂无榜单数据" else null
+                    ranksError = null
                 }.onFailure { error ->
                     ranksError = error.message?.takeIf { it.isNotBlank() } ?: "榜单加载失败"
                 }
@@ -415,6 +418,7 @@ internal class MusicAppState(context: Context) {
         lxUseCustom = settings.lxUseCustom
         mediaSessionEnabled = settings.mediaSessionEnabled
         wyOfficial = settings.wyOfficial
+        lxCustomName = settings.lxCustomScript.takeIf { it.isNotBlank() }?.let { LxScript.parseMeta(it).displayName() }.orEmpty()
         lxStatusText = lxManager.statusText()
         lxLogs = lxManager.logsSnapshot()
         if (lxLogs.isEmpty()) {
@@ -433,6 +437,7 @@ internal class MusicAppState(context: Context) {
         homePlatform = platform
         searchPlatform = platform
         message = "默认平台已设为「${platform.label}」"
+        ensureRanks(force = true)
     }
 
     fun updateMediaSession(enabled: Boolean) {
@@ -452,7 +457,7 @@ internal class MusicAppState(context: Context) {
 
     fun updateLxCustom(custom: Boolean) {
         if (custom && settings.lxCustomScript.isBlank()) {
-            message = "请先在下方粘贴或导入自定义脚本"
+            message = "请先通过文件或 URL 导入自定义脚本"
             return
         }
         settings.lxUseCustom = custom
@@ -469,15 +474,60 @@ internal class MusicAppState(context: Context) {
     }
 
     fun saveCustomScript(code: String): String? {
-        val error = LxScript.validate(code)
+        val cleaned = code.trim().removePrefix("\uFEFF").trim()
+        val error = LxScript.validate(cleaned)
         if (error != null) return error
-        settings.lxCustomScript = code
+        settings.lxCustomScript = cleaned
         settings.lxUseCustom = true
         lxUseCustom = true
         lxManager.close()
         refreshSettings()
-        message = "自定义脚本已保存（${LxScript.parseMeta(code).displayName()}）"
+        message = "自定义脚本已导入（${LxScript.parseMeta(cleaned).displayName()}）"
         return null
+    }
+
+    /** 从系统文件选择器选中的脚本文件导入（UTF-8 文本，最大 2MB）。 */
+    fun importLxFromUri(context: Context, uri: Uri) {
+        if (lxImportBusy) return
+        lxImportBusy = true
+        scope.launch {
+            val result = runCatching {
+                val resolver = context.applicationContext.contentResolver
+                val input = resolver.openInputStream(uri) ?: throw IllegalArgumentException("无法读取所选文件")
+                input.use { stream ->
+                    val buffer = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = stream.read(chunk)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_LX_SCRIPT_BYTES) throw IllegalArgumentException("脚本文件超过 2MB 限制")
+                        buffer.write(chunk, 0, read)
+                    }
+                    buffer.toByteArray().toString(Charsets.UTF_8)
+                }
+            }
+            main.post {
+                lxImportBusy = false
+                result.onSuccess { code ->
+                    val error = saveCustomScript(code)
+                    if (error != null) message = "导入失败：$error"
+                }.onFailure { error ->
+                    message = "导入失败：${error.message ?: "文件读取失败"}"
+                }
+            }
+        }
+    }
+
+    fun clearCustomScript() {
+        if (settings.lxCustomScript.isBlank()) return
+        settings.lxCustomScript = ""
+        settings.lxUseCustom = false
+        lxUseCustom = false
+        lxManager.close()
+        refreshSettings()
+        message = "已清除自定义脚本，恢复使用内置脚本"
     }
 
     fun importLxFromUrl(url: String) {
@@ -531,5 +581,6 @@ internal class MusicAppState(context: Context) {
 
     companion object {
         const val SEARCH_PAGE_SIZE = 20
+        private const val MAX_LX_SCRIPT_BYTES = 2 * 1024 * 1024
     }
 }

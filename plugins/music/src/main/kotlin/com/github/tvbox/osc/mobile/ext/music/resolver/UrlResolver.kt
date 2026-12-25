@@ -54,6 +54,15 @@ internal class UrlResolver(
                     if (config.wyOfficial) add("网易官方")
                     if (lxFetcher != null) add("LX脚本")
                 }
+                Platform.KUGOU -> {
+                    add("酷狗直链")
+                    add("HYW公益")
+                    if (lxFetcher != null) add("LX脚本")
+                }
+                Platform.MIGU -> {
+                    add("咪咕官方")
+                    if (lxFetcher != null) add("LX脚本")
+                }
             }
         }
     }
@@ -73,6 +82,13 @@ internal class UrlResolver(
             }
             Platform.NETEASE -> {
                 if (config.wyOfficial) list += NeteaseOfficialProvider()
+            }
+            Platform.KUGOU -> {
+                list += KugouNianxinProvider()
+                list += hyw
+            }
+            Platform.MIGU -> {
+                list += MiguOfficialProvider()
             }
         }
         val fetcher = lxFetcher

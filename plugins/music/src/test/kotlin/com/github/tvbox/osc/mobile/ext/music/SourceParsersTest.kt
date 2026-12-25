@@ -1,9 +1,14 @@
 package com.github.tvbox.osc.mobile.ext.music
 
+import com.github.tvbox.osc.mobile.ext.music.data.KugouSource
 import com.github.tvbox.osc.mobile.ext.music.data.KuwoSource
+import com.github.tvbox.osc.mobile.ext.music.data.MiguSource
 import com.github.tvbox.osc.mobile.ext.music.data.NeteaseSource
 import com.github.tvbox.osc.mobile.ext.music.data.QQSource
+import com.github.tvbox.osc.mobile.ext.music.lyrics.LrcParser
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
+import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.store.LibraryStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -159,5 +164,94 @@ class SourceParsersTest {
         assertFalse(lyrics.isEmpty)
         assertTrue(lyrics.lines.isNotEmpty())
         assertNotNull(lyrics.lines.firstOrNull { it.text.isNotBlank() })
+    }
+
+    // ---------------------------------------------------------------- 酷狗
+
+    @Test
+    fun kugouSearchSongs() {
+        val songs = KugouSource.parseSearchSongs(Samples.text("kg_search_song.json"))
+        assertTrue("酷狗搜索歌曲应有结果", songs.size >= 3)
+        val first = songs.first()
+        assertEquals(Platform.KUGOU, first.platform)
+        assertTrue("hash 应为小写 32 位", first.id.length == 32 && first.id == first.id.lowercase())
+        assertTrue(first.name.isNotBlank())
+        assertTrue(first.artist.isNotBlank())
+        assertTrue(first.durationSec > 0)
+    }
+
+    @Test
+    fun kugouSearchPlaylists() {
+        val playlists = KugouSource.parseSearchPlaylists(Samples.text("kg_search_playlist.json"))
+        assertTrue("酷狗搜索歌单应有结果", playlists.isNotEmpty())
+        val first = playlists.first()
+        assertEquals(Platform.KUGOU, first.platform)
+        assertTrue(first.id.all { it.isDigit() })
+        assertTrue(first.name.isNotBlank())
+        assertTrue(first.cover.startsWith("https://"))
+        assertTrue(first.trackCount > 0)
+    }
+
+    @Test
+    fun kugouRanksAndRankSongs() {
+        val ranks = KugouSource.parseRanks(Samples.text("kg_ranks.json"))
+        assertTrue("酷狗榜单应有结果", ranks.size >= 5)
+        assertTrue(ranks.any { it.id == "8888" && it.name.contains("TOP") })
+        assertTrue(ranks.all { it.id.isNotBlank() && it.name.isNotBlank() })
+        val songs = KugouSource.parseRankSongs(Samples.text("kg_rank_detail.json"))
+        assertTrue("酷狗榜单歌曲应有结果", songs.size >= 5)
+        val first = songs.first()
+        assertEquals(Platform.KUGOU, first.platform)
+        assertTrue(first.id.length == 32 && first.id == first.id.lowercase())
+        assertTrue(first.name.isNotBlank())
+        assertTrue(first.artist.isNotBlank())
+    }
+
+    @Test
+    fun kugouPlaylistSongs() {
+        val songs = KugouSource.parseSpecialSongs(Samples.text("kg_special_songs.json"))
+        assertTrue("酷狗歌单歌曲应有结果", songs.size >= 5)
+        assertTrue(songs.all { it.platform == Platform.KUGOU && it.id.length == 32 && it.name.isNotBlank() })
+    }
+
+    @Test
+    fun kugouLyrics() {
+        val song = Song(platform = Platform.KUGOU, id = "b3a52a7a958bf0aed0ebfba2e9a818b7", name = "晴天", artist = "周杰伦")
+        assertNotNull(KugouSource.pickLyricCandidate(Samples.text("kg_lyric_search.json"), song))
+        val lyrics = KugouSource.parseLyrics(Samples.text("kg_lyric_download.json"))
+        assertFalse(lyrics.isEmpty)
+        assertTrue(lyrics.lines.any { it.text.contains("晴天") })
+        assertTrue(lyrics.lines.zipWithNext().all { (a, b) -> a.timeMs <= b.timeMs })
+    }
+
+    // ---------------------------------------------------------------- 咪咕
+
+    @Test
+    fun miguSearchSongs() {
+        val songs = MiguSource.parseSearchSongs(Samples.text("mg_search_song.json"))
+        assertTrue("咪咕搜索歌曲应有结果", songs.size >= 3)
+        val first = songs.first()
+        assertEquals(Platform.MIGU, first.platform)
+        assertTrue(first.id.isNotBlank())
+        assertEquals(18, first.contentId.length)
+        assertTrue(first.name.isNotBlank())
+        assertTrue(first.artist.isNotBlank())
+        assertTrue(first.cover.startsWith("https://"))
+        assertTrue(first.lyricUrl.isNotBlank())
+        assertTrue(songs.any { it.vip })
+    }
+
+    @Test
+    fun miguLyricSampleParses() {
+        val lyrics = LrcParser.parse(Samples.text("mg_lyric.lrc"))
+        assertFalse(lyrics.isEmpty)
+        assertTrue(lyrics.lines.any { it.text.contains("海阔天空") })
+    }
+
+    @Test
+    fun songPersistenceKeepsMiguFields() {
+        val song = MiguSource.parseSearchSongs(Samples.text("mg_search_song.json")).first()
+        val restored = LibraryStore.toSong(LibraryStore.fromSong(song))
+        assertEquals(song, restored)
     }
 }

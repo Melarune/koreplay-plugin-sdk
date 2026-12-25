@@ -4,16 +4,20 @@ import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.resolver.CyapiProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.HywProvider
+import com.github.tvbox.osc.mobile.ext.music.resolver.KugouNianxinProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.KuwoMobiProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.LxUrlFetcher
+import com.github.tvbox.osc.mobile.ext.music.resolver.MiguOfficialProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.NeteaseOfficialProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.UrlResolver
 import com.github.tvbox.osc.mobile.ext.music.resolver.VkeysProvider
 import com.github.tvbox.osc.mobile.ext.music.resolver.normalizeQualityKey
+import com.github.tvbox.osc.mobile.ext.music.resolver.qualityFromAudioUrl
 import com.github.tvbox.osc.mobile.ext.music.resolver.qualityFromKbps
 import com.github.tvbox.osc.mobile.ext.music.store.ResolverConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,6 +91,36 @@ class ResolverTest {
         assertEquals("320k", qualityFromKbps("320kbps", Quality.STANDARD))
         assertEquals("128k", qualityFromKbps("128", Quality.HIGH))
         assertEquals("320k", qualityFromKbps("", Quality.HIGH))
+        assertEquals("320k", qualityFromAudioUrl("https://car-er.kuwo.cn/x/trackmedia/M800003hHrGg3UTast.mp3", Quality.STANDARD))
+        assertEquals("128k", qualityFromAudioUrl("https://car-er.kuwo.cn/x/trackmedia/M500003hHrGg3UTast.mp3", Quality.HIGH))
+        assertEquals("flac", qualityFromAudioUrl("https://car-er.kuwo.cn/x/trackmedia/F000003hHrGg3UTast_1.flac", Quality.HIGH))
+        assertEquals(
+            "128k",
+            qualityFromAudioUrl("https://freetyst.nf.migu.cn/public/x/MP3_128_16_Stero/6005751R9TE172410.mp3?channelid=02", Quality.HIGH),
+        )
+    }
+
+    @Test
+    fun kugouNianxinProviderParsesLocationAndQuality() {
+        val provider = KugouNianxinProvider()
+        val high = provider.parse("https://car-er.kuwo.cn/x/resource/30106/trackmedia/M800003hHrGg3UTast.mp3", Quality.HIGH)
+        assertNotNull(high)
+        assertEquals("320k", high?.quality)
+        assertEquals("酷狗直链", high?.provider)
+        assertEquals("flac", provider.parse("https://car-er.kuwo.cn/x/lx/resource/a1/F000003hHrGg3UTast_1.flac", Quality.LOSSLESS)?.quality)
+        assertNull(provider.parse("None", Quality.HIGH))
+        assertNull(provider.parse("""{"code":500,"message":"fail"}""", Quality.HIGH))
+    }
+
+    @Test
+    fun miguOfficialProviderParsesLocationAndQuality() {
+        val provider = MiguOfficialProvider()
+        val ok = provider.parse("https://freetyst.nf.migu.cn/public/x/MP3_128_16_Stero/6005751R9TE172410.mp3?channelid=02", Quality.HIGH)
+        assertNotNull(ok)
+        assertEquals("128k", ok?.quality)
+        assertEquals("咪咕官方", ok?.provider)
+        assertNull(provider.parse("""{"code":"200000","info":"暂不提供试听地址"}""", Quality.HIGH))
+        assertNull(provider.parse(null, Quality.HIGH))
     }
 
     @Test
@@ -95,6 +129,8 @@ class ResolverTest {
         assertEquals(listOf("HYW公益", "vkeys", "收集聚合"), resolver.providerNames(Platform.QQ))
         assertEquals(listOf("酷我官方", "HYW公益"), resolver.providerNames(Platform.KUWO))
         assertEquals(listOf("网易官方"), resolver.providerNames(Platform.NETEASE))
+        assertEquals(listOf("酷狗直链", "HYW公益"), resolver.providerNames(Platform.KUGOU))
+        assertEquals(listOf("咪咕官方"), resolver.providerNames(Platform.MIGU))
         assertEquals(emptyList<String>(), resolver.providerNames(Platform.NETEASE, ResolverConfig(wyOfficial = false)))
     }
 
@@ -107,6 +143,9 @@ class ResolverTest {
         assertEquals(4, qq.size)
         assertEquals("LX脚本", resolver.providerNames(Platform.KUWO).last())
         assertEquals("LX脚本", resolver.providerNames(Platform.NETEASE).last())
+        val kugou = resolver.providerNames(Platform.KUGOU)
+        assertEquals(listOf("酷狗直链", "HYW公益", "LX脚本"), kugou)
+        assertEquals(listOf("咪咕官方", "LX脚本"), resolver.providerNames(Platform.MIGU))
         assertFalse(resolver.providerNames(Platform.QQ).contains("网易官方"))
         assertTrue(resolver.providerNames(Platform.NETEASE).size == 2)
     }

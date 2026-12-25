@@ -1,5 +1,8 @@
 package com.github.tvbox.osc.mobile.ext.music.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Switch
@@ -25,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,6 +41,7 @@ import com.github.tvbox.osc.mobile.ext.music.model.Quality
 @Composable
 internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
     val palette = musicPalette()
+    val context = LocalContext.current
     LaunchedEffect(Unit) { state.refreshSettings() }
 
     var hywApi by remember { mutableStateOf(state.settings.hywApi) }
@@ -43,10 +49,11 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
     var vkeysApi by remember { mutableStateOf(state.settings.vkeysApi) }
     var cyapiApi by remember { mutableStateOf(state.settings.cyapiApi) }
     var kwMobiApi by remember { mutableStateOf(state.settings.kwMobiApi) }
-    var customScript by remember { mutableStateOf(state.settings.lxCustomScript) }
     var importUrl by remember { mutableStateOf("") }
-    var scriptError by remember { mutableStateOf<String?>(null) }
     var showAdvanced by remember { mutableStateOf(false) }
+    val scriptFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) state.importLxFromUri(context, uri)
+    }
 
     MusicBackdrop(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -86,7 +93,10 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                     SettingsGroup("默认平台") {
                         Text("进入首页与搜索时默认选中的平台", color = palette.secondary, fontSize = MusicTokens.Footnote)
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Platform.entries.forEach { platform ->
                                 MusicSelectPill(platform.label, state.homePlatform == platform, { state.updateDefaultPlatform(platform) })
                             }
@@ -107,7 +117,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                     SettingsGroup("LX 音源脚本") {
                         SettingsSwitchRow(
                             title = "启用 LX 音源脚本",
-                            subtitle = "使用宿主 QuickJS 执行洛雪音乐规范脚本，作为多源取链的最后回退",
+                            subtitle = "使用宿主 QuickJS 执行洛雪音乐规范脚本，作为多源取链的最后回退（默认启用）",
                             checked = state.lxEnabled,
                             onCheckedChange = { state.updateLxEnabled(it) },
                         )
@@ -124,7 +134,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                 Text("运行状态：${state.lxStatusText.ifBlank { "未检查" }}", color = palette.label, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "内置脚本为 Hei Music 聚合源（已关闭统计上报与公网 IP 查询），默认不启用；启用后会自动加载。",
+                                    "内置脚本为 Hei Music 聚合源（已关闭统计上报与公网 IP 查询），默认启用并自动加载；自定义脚本：${state.lxCustomName.ifBlank { "未导入" }}。",
                                     color = palette.secondary,
                                     fontSize = MusicTokens.Tiny,
                                 )
@@ -142,34 +152,34 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                 }
 
                 item {
-                    SettingsGroup("自定义 LX 脚本") {
-                        MusicLabeledField(
-                            label = "脚本内容（粘贴 / 编辑）",
-                            value = customScript,
-                            onValueChange = {
-                                customScript = it
-                                scriptError = null
-                            },
-                            placeholder = "/** @name 我的音源 ... */",
-                            singleLine = false,
-                            minLines = 6,
-                            maxLines = 12,
-                            isError = scriptError != null,
+                    SettingsGroup("LX 源脚本导入") {
+                        Text(
+                            "支持导入洛雪音乐规范（LX）的 .js 音源脚本（最大 2MB），导入后自动切换到自定义脚本并重建运行时；脚本仅保存在本机。",
+                            color = palette.secondary,
+                            fontSize = MusicTokens.Footnote,
+                            lineHeight = 17.sp,
                         )
-                        if (scriptError != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(scriptError ?: "", color = androidx.compose.ui.graphics.Color(0xFFFF3B30), fontSize = MusicTokens.Footnote)
-                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "当前自定义脚本：${state.lxCustomName.ifBlank { "未导入" }}",
+                            color = palette.label,
+                            fontSize = MusicTokens.Footnote,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MusicPillButton("保存并启用", onClick = {
-                                scriptError = state.saveCustomScript(customScript)
-                            })
+                            MusicPillButton(
+                                text = if (state.lxImportBusy) "导入中…" else "从文件导入",
+                                onClick = { scriptFilePicker.launch("*/*") },
+                                enabled = !state.lxImportBusy,
+                            )
                             Spacer(Modifier.width(10.dp))
-                            MusicPillButton("清空", onClick = {
-                                customScript = ""
-                                scriptError = null
-                            }, filled = false)
+                            MusicPillButton(
+                                text = "清除自定义脚本",
+                                onClick = { state.clearCustomScript() },
+                                filled = false,
+                                enabled = state.lxCustomName.isNotBlank() && !state.lxImportBusy,
+                            )
                         }
                         Spacer(Modifier.height(12.dp))
                         MusicDivider()
@@ -184,9 +194,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MusicPillButton(
                                 text = if (state.lxImportBusy) "导入中…" else "导入并启用",
-                                onClick = {
-                                    state.importLxFromUrl(importUrl)
-                                },
+                                onClick = { state.importLxFromUrl(importUrl) },
                                 filled = false,
                                 enabled = !state.lxImportBusy,
                             )

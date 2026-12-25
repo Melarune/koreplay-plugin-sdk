@@ -3,26 +3,32 @@ package com.github.tvbox.osc.mobile.ext.music.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -31,10 +37,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -45,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,13 +100,20 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
         onDispose { callback.remove() }
     }
 
+    // 宿主导航是悬浮栏，不占用内容流：竖屏底部胶囊高 52dp + 10dp 外边距再加系统导航栏；
+    // 横屏导航在侧边，只需系统导航栏 + 16dp。bottomPadding 来自宿主（自定义导航时已含让位值）。
+    val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val portrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    val clearance = if (portrait) maxOf(bottomPadding, 62.dp + systemBottom) else maxOf(bottomPadding, systemBottom + 16.dp)
+
     MusicBackdrop(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(bottom = bottomPadding),
+                .padding(bottom = clearance),
         ) {
+            MusicTopBar(state, onOpenSettings)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.section) {
                     MusicSection.HOME -> HomeSection(state)
@@ -111,7 +123,6 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
             }
             state.message?.let { text -> MessageBar(text) { state.consumeMessage() } }
             state.player.currentSong?.let { MiniPlayerBar(state) }
-            MusicNavBar(state)
         }
         if (state.detail != null) {
             DetailOverlay(state)
@@ -119,6 +130,52 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
         if (state.showPlayer) {
             PlayerOverlay(state)
         }
+    }
+}
+
+/** 顶部分段切换（首页/搜索/我的）与设置入口；底部导航交给宿主，避免双层导航重叠。 */
+@Composable
+private fun MusicTopBar(state: MusicAppState, onOpenSettings: () -> Unit) {
+    val palette = musicPalette()
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.height(36.dp).clip(RoundedCornerShape(999.dp)).background(palette.fill).padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MusicSection.entries.forEach { item ->
+                val selected = state.section == item
+                Box(
+                    Modifier
+                        .height(30.dp)
+                        .musicClick(pressed = 0.94f) { state.selectSection(item) }
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) palette.accent else Color.Transparent)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        item.label,
+                        color = if (selected) palette.onAccent else palette.secondary,
+                        fontSize = MusicTokens.Footnote,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        MusicIconButton(
+            icon = Icons.Rounded.Settings,
+            contentDescription = "音乐设置",
+            onClick = onOpenSettings,
+            size = 36.dp,
+            iconSize = 20.dp,
+            tint = palette.secondary,
+            filled = false,
+        )
     }
 }
 
@@ -155,7 +212,11 @@ private fun MessageBar(text: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun PlatformSelector(selected: Platform, onSelect: (Platform) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Platform.entries.forEach { platform ->
             MusicSelectPill(platform.label, selected == platform, { onSelect(platform) })
         }
@@ -167,6 +228,8 @@ private fun PlatformSelector(selected: Platform, onSelect: (Platform) -> Unit, m
 @Composable
 private fun HomeSection(state: MusicAppState) {
     val palette = musicPalette()
+    // 首次进入首页（以及默认平台变化后）自动拉取榜单，无需先点击平台。
+    LaunchedEffect(state.homePlatform) { state.ensureRanks() }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -176,10 +239,10 @@ private fun HomeSection(state: MusicAppState) {
             Column {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("音乐", color = palette.label, fontSize = MusicTokens.LargeTitle, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    MusicTag("P1 · 三平台")
+                    MusicTag("五平台")
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("搜索、榜单、歌单与歌词，多源回退取链", color = palette.secondary, fontSize = MusicTokens.Footnote)
+                Text("QQ / 酷我 / 网易云 / 酷狗 / 咪咕，搜索、榜单、歌单与多源取链", color = palette.secondary, fontSize = MusicTokens.Footnote)
             }
         }
         item {
@@ -209,10 +272,11 @@ private fun HomeSection(state: MusicAppState) {
             SectionHeader("热门榜单")
         }
         when {
-            state.ranksLoading -> item { LoadingRow("正在加载榜单…") }
-            state.ranksError != null -> item {
+            state.ranksLoading && state.ranks.isEmpty() -> item { LoadingRow("正在加载榜单…") }
+            state.ranksError != null && state.ranks.isEmpty() -> item {
                 ErrorCard(state.ranksError ?: "加载失败", "重试") { state.ensureRanks(force = true) }
             }
+            state.ranks.isEmpty() -> item { EmptyHint("该平台暂未提供榜单，切换其他平台看看吧") }
             else -> items(state.ranks.size) { index ->
                 val rank = state.ranks[index]
                 RankRow(rank) { state.openRank(state.homePlatform, rank) }
@@ -332,6 +396,11 @@ private fun SearchSection(state: MusicAppState) {
                 } else {
                     item { EmptyHint("输入关键词，搜索 ${state.searchPlatform.label} 的歌曲或歌单") }
                 }
+                return@LazyColumn
+            }
+            if (state.searchKind == SearchKind.PLAYLISTS && state.searchPlatform == Platform.MIGU) {
+                item { EmptyHint("咪咕音乐暂不支持歌单，请使用「歌曲」搜索或切换其他平台") }
+                item { Spacer(Modifier.height(12.dp)) }
                 return@LazyColumn
             }
             when {
@@ -639,49 +708,7 @@ private fun ErrorCard(text: String, actionLabel: String, onAction: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- 底部导航与迷你播放器
-
-@Composable
-private fun MusicNavBar(state: MusicAppState) {
-    val palette = musicPalette()
-    Column(Modifier.fillMaxWidth()) {
-        MusicDivider()
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MusicSection.entries.forEach { item ->
-                val selected = state.section == item
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .musicClick(pressed = 0.94f) { state.selectSection(item) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = when (item) {
-                            MusicSection.HOME -> Icons.Rounded.Home
-                            MusicSection.SEARCH -> Icons.Rounded.Search
-                            MusicSection.MINE -> Icons.Rounded.Person
-                        },
-                        contentDescription = item.label,
-                        tint = if (selected) palette.accent else palette.tertiary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        item.label,
-                        color = if (selected) palette.accent else palette.tertiary,
-                        fontSize = MusicTokens.Tiny,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
-            }
-        }
-    }
-}
+// ---------------------------------------------------------------- 迷你播放器
 
 @Composable
 private fun MiniPlayerBar(state: MusicAppState) {

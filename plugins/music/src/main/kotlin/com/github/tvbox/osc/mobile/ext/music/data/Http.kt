@@ -73,6 +73,44 @@ internal object Http {
         timeoutSec,
     )
 
+    /**
+     * 发起不跟随重定向的 GET：返回 3xx 的 Location，或 2xx 响应体中的直链（纯文本或 JSON 的 url / data.url）。
+     * 无有效直链返回 null；网络错误抛 SourceException。
+     */
+    fun fetchLocation(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutSec: Int = 8,
+    ): String? {
+        val timeout = timeoutSec.coerceIn(1, 20).toLong()
+        val noRedirect = OkHttpClient.Builder()
+            .connectTimeout(timeout, TimeUnit.SECONDS)
+            .readTimeout(timeout, TimeUnit.SECONDS)
+            .writeTimeout(timeout, TimeUnit.SECONDS)
+            .callTimeout(timeout, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(true)
+            .build()
+        try {
+            noRedirect.newCall(Request.Builder().url(url).applyHeaders(headers).get().build()).execute().use { response ->
+                val location = response.header("Location")?.trim().orEmpty()
+                if (location.startsWith("http")) return location
+                val body = response.body()?.string()?.trim().orEmpty()
+                if (!response.isSuccessful) return null
+                val direct = body.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("http") }
+                if (!direct.isNullOrEmpty()) return direct
+                val json = runCatching { parseObject(body) }.getOrNull() ?: return null
+                val nested = json.str("url").ifBlank { json.obj("data")?.str("url").orEmpty() }.trim()
+                return nested.takeIf { it.startsWith("http") }
+            }
+        } catch (e: IOException) {
+            throw SourceException(e.message ?: "网络异常", e)
+        } catch (e: RuntimeException) {
+            throw SourceException(e.message ?: "请求失败", e)
+        }
+    }
+
     /** 供 LX 脚本桥使用的原始请求：不抛 HTTP 异常，非 2xx 也返回状态码与响应体。 */
     fun requestRaw(
         url: String,

@@ -91,6 +91,8 @@ internal class LibraryStore(context: Context) {
             addProperty("durationSec", song.durationSec)
             addProperty("mediaMid", song.mediaMid)
             addProperty("vip", song.vip)
+            addProperty("contentId", song.contentId)
+            addProperty("lyricUrl", song.lyricUrl)
         }
 
         internal fun toSong(obj: JsonObject): Song? {
@@ -108,6 +110,8 @@ internal class LibraryStore(context: Context) {
                 durationSec = obj.get("durationSec")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0,
                 mediaMid = obj.get("mediaMid")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty(),
                 vip = obj.get("vip")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false,
+                contentId = obj.get("contentId")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty(),
+                lyricUrl = obj.get("lyricUrl")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty(),
             )
         }
 

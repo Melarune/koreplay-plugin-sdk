@@ -13,7 +13,7 @@ import com.github.tvbox.osc.mobile.ext.music.model.Song
 import com.github.tvbox.osc.mobile.ext.music.resolver.UrlResolver
 import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
 
-/** 音乐业务入口：聚合三平台数据源与多源取链，供界面与播放器调用。 */
+/** 音乐业务入口：聚合五个平台的数据源与多源取链，供界面与播放器调用。 */
 internal class MusicRepository(
     private val settings: MusicSettings,
     private val lxManager: LxRuntimeManager,
@@ -22,6 +22,8 @@ internal class MusicRepository(
         Platform.QQ to QQSource(),
         Platform.KUWO to KuwoSource(),
         Platform.NETEASE to NeteaseSource(),
+        Platform.KUGOU to KugouSource(),
+        Platform.MIGU to MiguSource(),
     )
 
     private val resolver = UrlResolver(

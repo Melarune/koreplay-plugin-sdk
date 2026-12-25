@@ -162,6 +162,79 @@ internal class NeteaseOfficialProvider : AudioProvider {
     }
 }
 
+/** 酷狗直链：念心接口按 hash 取链，返回 302 Location 或 200 文本直链。 */
+internal class KugouNianxinProvider : AudioProvider {
+    override val name: String = "酷狗直链"
+
+    override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val url = Http.url(
+            API,
+            listOf(
+                "id" to song.id,
+                "level" to levelFor(quality),
+                "type" to if (quality == Quality.LOSSLESS) "flac" else "mp3",
+            ),
+        )
+        val location = Http.fetchLocation(url, mapOf("Referer" to "https://www.kugou.com/"), timeoutSec = 8)
+        parse(location, quality)
+    }
+
+    fun parse(location: String?, requested: Quality): ResolvedAudio? {
+        val link = location?.trim().orEmpty()
+        if (!link.startsWith("http")) return null
+        return ResolvedAudio(link, qualityFromAudioUrl(link, requested), name)
+    }
+
+    private fun levelFor(quality: Quality): String = when (quality) {
+        Quality.STANDARD -> "standard"
+        Quality.HIGH -> "exhigh"
+        Quality.LOSSLESS -> "lossless"
+    }
+
+    companion object {
+        private const val API = "https://mcp.nianxinxz.com/share/ceshi/kg.php"
+    }
+}
+
+/** 咪咕官方 listenSong：免费曲目返回 302 直链，VIP/版权曲目返回「暂不提供试听地址」JSON。 */
+internal class MiguOfficialProvider : AudioProvider {
+    override val name: String = "咪咕官方"
+
+    override suspend fun resolve(song: Song, quality: Quality): ResolvedAudio? = withContext(Dispatchers.IO) {
+        val contentId = song.contentId.trim().ifBlank { song.id.takeIf { it.length == 18 }.orEmpty() }
+        if (contentId.isBlank()) return@withContext null
+        val tone = when (quality) {
+            Quality.STANDARD -> "PQ"
+            Quality.HIGH -> "HQ"
+            Quality.LOSSLESS -> "SQ"
+        }
+        val url = Http.url(
+            "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/sub/listenSong.do",
+            listOf(
+                "toneFlag" to tone,
+                "contentId" to contentId,
+                "copyrightId" to song.id,
+                "netType" to "01",
+                "resourceType" to "2",
+                "formatType" to tone,
+                "channel" to "014000D",
+            ),
+        )
+        val location = Http.fetchLocation(
+            url,
+            mapOf("Referer" to "https://app.c.nf.migu.cn/", "User-Agent" to Http.UA),
+            timeoutSec = 8,
+        )
+        parse(location, quality)
+    }
+
+    fun parse(location: String?, requested: Quality): ResolvedAudio? {
+        val link = location?.trim().orEmpty()
+        if (!link.startsWith("http")) return null
+        return ResolvedAudio(link, qualityFromAudioUrl(link, requested), name)
+    }
+}
+
 /** 归一化各接口返回的质量标识到 128k / 320k / flac。 */
 internal fun normalizeQualityKey(raw: String, fallback: Quality): String {
     val value = raw.trim().lowercase()
@@ -170,6 +243,18 @@ internal fun normalizeQualityKey(raw: String, fallback: Quality): String {
         value.contains("flac") || value.contains("lossless") || value.contains("sq") -> "flac"
         value.contains("320") || value.contains("exhigh") || value.contains("hq") -> "320k"
         value.contains("128") || value.contains("standard") || value.contains("mp3") -> "128k"
+        else -> fallback.key
+    }
+}
+
+/** 从直链特征推断实际质量（酷我 M800=320k / M500=128k，咪咕 MP3_128，flac 后缀）。 */
+internal fun qualityFromAudioUrl(url: String, fallback: Quality): String {
+    val lower = url.lowercase()
+    val fileName = lower.substringBefore('?').substringAfterLast('/')
+    return when {
+        lower.contains(".flac") -> "flac"
+        lower.contains("mp3_320") || fileName.startsWith("m800") -> "320k"
+        lower.contains("mp3_128") || fileName.startsWith("m500") -> "128k"
         else -> fallback.key
     }
 }

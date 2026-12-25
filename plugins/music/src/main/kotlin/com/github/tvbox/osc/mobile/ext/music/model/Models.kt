@@ -4,7 +4,9 @@ package com.github.tvbox.osc.mobile.ext.music.model
 enum class Platform(val key: String, val label: String, val lxCode: String) {
     QQ("qq", "QQ音乐", "tx"),
     KUWO("kuwo", "酷我音乐", "kw"),
-    NETEASE("netease", "网易云音乐", "wy");
+    NETEASE("netease", "网易云音乐", "wy"),
+    KUGOU("kugou", "酷狗音乐", "kg"),
+    MIGU("migu", "咪咕音乐", "mg");
 
     companion object {
         fun of(key: String?): Platform = entries.firstOrNull { it.key == key } ?: QQ
@@ -24,7 +26,8 @@ enum class Quality(val key: String, val label: String) {
 
 /**
  * 歌曲。id 为各平台的播放标识：
- * QQ 为 songmid，酷我为 rid（纯数字），网易为歌曲数字 id。
+ * QQ 为 songmid，酷我为 rid（纯数字），网易为歌曲数字 id，
+ * 酷狗为音频 hash（小写 32 位），咪咕为 copyrightId。
  */
 data class Song(
     val platform: Platform,
@@ -39,6 +42,10 @@ data class Song(
     val mediaMid: String = "",
     /** 网易搜索结果的付费标记（fee != 0 表示可能为会员/付费曲目） */
     val vip: Boolean = false,
+    /** 咪咕 18 位 contentId，官方 listenSong 取链与 LX 脚本使用 */
+    val contentId: String = "",
+    /** 咪咕搜索结果附带的歌词直链 */
+    val lyricUrl: String = "",
 ) {
     val stableKey: String get() = "${platform.key}:$id"
 

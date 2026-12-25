@@ -52,7 +52,7 @@ class PluginEntry : MobileExtension {
             value = {
                 val current = appState
                 if (current == null) {
-                    "QQ / 酷我 / 网易聚合 · 多源取链"
+                    "QQ / 酷我 / 网易 / 酷狗 / 咪咕聚合 · 多源取链"
                 } else {
                     "${current.quality.label} · LX 脚本${if (current.lxEnabled) "已启用" else "未启用"}"
                 }

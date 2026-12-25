@@ -26,9 +26,9 @@ internal class MusicSettings(context: Context) {
         get() = Platform.of(prefs.getString(KEY_PLATFORM, null))
         set(value) = prefs.edit().putString(KEY_PLATFORM, value.key).apply()
 
-    /** LX 音源脚本总开关，默认关闭。 */
+    /** LX 音源脚本总开关，默认启用。 */
     var lxEnabled: Boolean
-        get() = prefs.getBoolean(KEY_LX_ENABLED, false)
+        get() = prefs.getBoolean(KEY_LX_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_LX_ENABLED, value).apply()
 
     /** true 使用导入的自定义脚本，false 使用内置脚本（内置脚本同样仅在 lxEnabled 时生效）。 */
