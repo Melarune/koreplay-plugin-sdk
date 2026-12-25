@@ -884,8 +884,14 @@ internal class MusicAppState(context: Context) {
 
     fun reloadLxNow() {
         lxManager.closeAll()
+        lxErrors = emptyList()
         refreshSettings()
-        message = "LX 运行时已重置，下次取链时重新加载"
+        message = "LX 运行时已重置，正在后台重新加载"
+        // 重建后立即并行预热，避免下一次取链刚好落在脚本异步初始化（取 token 等）尚未完成时。
+        scope.launch {
+            runCatching { lxManager.prewarm() }
+            main.post { runCatching { refreshSettings() } }
+        }
     }
 
     fun release() {

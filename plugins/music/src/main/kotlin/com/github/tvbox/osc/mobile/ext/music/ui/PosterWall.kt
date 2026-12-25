@@ -15,7 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,10 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MyLocation
@@ -46,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -72,10 +71,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -84,14 +85,24 @@ import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.ext.music.data.Http
 import com.github.tvbox.osc.mobile.ext.music.model.Song
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 private data class PosterRect(val x: Float, val y: Float, val w: Float, val h: Float)
+
+/** 自绘双向滚动容器的边界（px），在布局阶段更新，供手势与惯性滚动夹取。 */
+private class PosterScrollLimits {
+    var maxX: Float = 0f
+    var maxY: Float = 0f
+}
 
 private data class PosterFocus(val localPlace: Int, val songIndex: Int)
 
@@ -160,8 +171,10 @@ internal fun PosterWall(state: MusicAppState, onClose: () -> Unit) {
     }
     val targetSize = posterTargetSize(vw, vh, layout.isLand)
 
-    val hScroll = rememberScrollState()
-    val vScroll = rememberScrollState()
+    var scrollX by remember { mutableFloatStateOf(0f) }
+    var scrollY by remember { mutableFloatStateOf(0f) }
+    val scrollLimits = remember { PosterScrollLimits() }
+    var flingJob by remember { mutableStateOf<Job?>(null) }
     var revealed by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
 
@@ -181,48 +194,35 @@ internal fun PosterWall(state: MusicAppState, onClose: () -> Unit) {
         return PosterRect(nx, ny, tw, th)
     }
 
-    fun scrollTargetFor(tile: PosterTile): Pair<Int, Int> {
+    fun scrollTargetFor(tile: PosterTile): Pair<Float, Float> {
         val d = density.density
-        val x = ((tile.x + tile.w / 2f - vw / 2f) * d).roundToInt().coerceAtLeast(0)
-        val y = ((tile.y + tile.h / 2f - vh * 0.46f) * d).roundToInt().coerceAtLeast(0)
+        val x = ((tile.x + tile.w / 2f - vw / 2f) * d).coerceIn(0f, scrollLimits.maxX.coerceAtLeast(0f))
+        val y = ((tile.y + tile.h / 2f - vh * 0.46f) * d).coerceIn(0f, scrollLimits.maxY.coerceAtLeast(0f))
         return x to y
     }
 
     fun scrollInstantTo(tile: PosterTile) {
         val (x, y) = scrollTargetFor(tile)
-        val dx = x - hScroll.value
-        val dy = y - vScroll.value
-        if (dx != 0) hScroll.dispatchRawDelta(dx.toFloat())
-        if (dy != 0) vScroll.dispatchRawDelta(dy.toFloat())
+        scrollX = x
+        scrollY = y
+    }
+
+    fun scrollByFinger(dx: Float, dy: Float) {
+        val nx = (scrollX - dx).coerceIn(0f, scrollLimits.maxX.coerceAtLeast(0f))
+        val ny = (scrollY - dy).coerceIn(0f, scrollLimits.maxY.coerceAtLeast(0f))
+        if (nx != scrollX) scrollX = nx
+        if (ny != scrollY) scrollY = ny
     }
 
     suspend fun smoothScrollTo(tile: PosterTile) {
-        val (x, y) = scrollTargetFor(tile)
-        val startX = hScroll.value
-        val startY = vScroll.value
-        val endX = x.coerceIn(0, hScroll.maxValue)
-        val endY = y.coerceIn(0, vScroll.maxValue)
-        coroutineScope {
-            launch {
-                if (endX != startX) {
-                    val anim = Animatable(0f)
-                    anim.animateTo(1f, tween(320)) {
-                        val want = startX + ((endX - startX) * value).roundToInt()
-                        val d = want - hScroll.value
-                        if (d != 0) hScroll.dispatchRawDelta(d.toFloat())
-                    }
-                }
-            }
-            launch {
-                if (endY != startY) {
-                    val anim = Animatable(0f)
-                    anim.animateTo(1f, tween(320)) {
-                        val want = startY + ((endY - startY) * value).roundToInt()
-                        val d = want - vScroll.value
-                        if (d != 0) vScroll.dispatchRawDelta(d.toFloat())
-                    }
-                }
-            }
+        val (endX, endY) = scrollTargetFor(tile)
+        val startX = scrollX
+        val startY = scrollY
+        if (endX == startX && endY == startY) return
+        val anim = Animatable(0f)
+        anim.animateTo(1f, tween(320)) {
+            scrollX = startX + (endX - startX) * value
+            scrollY = startY + (endY - startY) * value
         }
     }
 
@@ -385,14 +385,79 @@ internal fun PosterWall(state: MusicAppState, onClose: () -> Unit) {
                 },
         )
 
-        // 三维拼贴墙（横向 + 纵向滚动）
+        // 三维拼贴墙：单一手势同时驱动横纵滚动（支持斜向滑动）+ 惯性；自绘视口以解除子内容尺寸限制。
         Box(
             Modifier
                 .fillMaxSize()
-                .horizontalScroll(hScroll)
-                .verticalScroll(vScroll),
+                .clipToBounds()
+                .pointerInput(layout, stageSize) {
+                    var lastTime = 0L
+                    var velocityX = 0f
+                    var velocityY = 0f
+                    detectDragGestures(
+                        onDragStart = {
+                            flingJob?.cancel()
+                            flingJob = null
+                            lastTime = 0L
+                            velocityX = 0f
+                            velocityY = 0f
+                        },
+                        onDragEnd = {
+                            lastTime = 0L
+                            val startVx = velocityX
+                            val startVy = velocityY
+                            if (abs(startVx) > 80f || abs(startVy) > 80f) {
+                                flingJob = scope.launch {
+                                    var cvx = startVx
+                                    var cvy = startVy
+                                    var lastNanos = System.nanoTime()
+                                    while (isActive) {
+                                        delay(16)
+                                        val nowNanos = System.nanoTime()
+                                        val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                                        lastNanos = nowNanos
+                                        val beforeX = scrollX
+                                        val beforeY = scrollY
+                                        val nx = (scrollX + cvx * dt).coerceIn(0f, scrollLimits.maxX.coerceAtLeast(0f))
+                                        val ny = (scrollY + cvy * dt).coerceIn(0f, scrollLimits.maxY.coerceAtLeast(0f))
+                                        if (nx == beforeX) cvx = 0f else scrollX = nx
+                                        if (ny == beforeY) cvy = 0f else scrollY = ny
+                                        val decay = exp(-dt / 0.34f)
+                                        cvx *= decay
+                                        cvy *= decay
+                                        if (abs(cvx) < 30f && abs(cvy) < 30f) break
+                                    }
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            lastTime = 0L
+                        },
+                        onDrag = { change, dragAmount ->
+                            val t = change.uptimeMillis
+                            if (lastTime > 0L) {
+                                val dt = ((t - lastTime).coerceAtLeast(1L)) / 1000f
+                                velocityX = velocityX * 0.55f + (-dragAmount.x / dt) * 0.45f
+                                velocityY = velocityY * 0.55f + (-dragAmount.y / dt) * 0.45f
+                            }
+                            lastTime = t
+                            change.consume()
+                            scrollByFinger(dragAmount.x, dragAmount.y)
+                        },
+                    )
+                }
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(Constraints())
+                    scrollLimits.maxX = (placeable.width - constraints.maxWidth).coerceAtLeast(0).toFloat()
+                    scrollLimits.maxY = (placeable.height - constraints.maxHeight).coerceAtLeast(0).toFloat()
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
+                },
         ) {
-            Box(Modifier.size(layout.width.dp, layout.height.dp)) {
+            Box(
+                Modifier
+                    .size(layout.width.dp, layout.height.dp)
+                    .offset { IntOffset(-scrollX.roundToInt(), -scrollY.roundToInt()) },
+            ) {
                 if (revealed) {
                     Canvas(
                         Modifier

@@ -360,11 +360,22 @@ internal class LxRuntime(
         }
     }
 
-    /** 初始化后的收尾驱动：等待脚本异步完成 inited（拿到 sources）。 */
+    /** 初始化后的收尾驱动：等待脚本完成 inited 并清空初始化阶段的异步请求（如取 token）。 */
     private fun settleOnJsThread(ctx: QuickJSContext) {
-        if (sources.isNotEmpty()) return
-        val deadline = System.currentTimeMillis() + INIT_SETTLE_MS
-        while (sources.isEmpty() && !closed && !initFailed && System.currentTimeMillis() < deadline) {
+        if (closed || initFailed) return
+        val sourcesDeadline = System.currentTimeMillis() + INIT_SETTLE_MS
+        var drainDeadline = 0L
+        while (!closed && !initFailed) {
+            val ready = sources.isNotEmpty()
+            val pending = safeEvaluate(ctx, "String(__jlx.pending())", "jlx-settle.js")?.toIntOrNull() ?: 0
+            val now = System.currentTimeMillis()
+            if (ready && pending <= 0) break
+            if (ready) {
+                if (drainDeadline == 0L) drainDeadline = now + INIT_DRAIN_MS
+                if (now >= drainDeadline) break
+            } else if (now >= sourcesDeadline) {
+                break
+            }
             safeEvaluate(ctx, "__jlx.tick()", "jlx-settle.js")
             Thread.sleep(12L)
         }
@@ -510,6 +521,7 @@ internal class LxRuntime(
     companion object {
         private const val INIT_TIMEOUT_MS = 45_000L
         private const val INIT_SETTLE_MS = 6_000L
+        private const val INIT_DRAIN_MS = 5_000L
         private const val CALL_TIMEOUT_MS = 20_000L
         private const val MAX_LOGS = 160
     }

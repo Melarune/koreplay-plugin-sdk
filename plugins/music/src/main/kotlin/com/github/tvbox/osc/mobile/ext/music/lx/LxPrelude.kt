@@ -26,14 +26,32 @@ internal object LxPrelude {
   if (!globalThis.navigator) {
     globalThis.navigator = { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36' };
   }
-  if (!globalThis.console) {
-    globalThis.console = {
-      log: function () { hostLog('info', Array.prototype.slice.call(arguments).map(fmtArg).join(' ')); },
-      info: function () { hostLog('info', Array.prototype.slice.call(arguments).map(fmtArg).join(' ')); },
-      warn: function () { hostLog('warn', Array.prototype.slice.call(arguments).map(fmtArg).join(' ')); },
-      error: function () { hostLog('error', Array.prototype.slice.call(arguments).map(fmtArg).join(' ')); }
-    };
-  }
+  // QuickJS wrapper 自带一个 console，但它的 stdout 默认会抛
+  // "When invoke console stuff, you should be set a stdout of platform to console.stdout"。
+  // 必须无条件覆盖整个 console 对象，脚本里的 console.log（包括初始化阶段）才能正常输出。
+  var consoleLog = function () { hostLog('info', Array.prototype.slice.call(arguments).map(fmtArg).join(' ')); };
+  var consoleError = function () { hostLog('error', Array.prototype.slice.call(arguments).map(fmtArg).join(' ')); };
+  globalThis.console = {
+    stdout: function (level, msg) { hostLog(String(level || 'info'), String(msg)); },
+    log: consoleLog,
+    info: consoleLog,
+    debug: consoleLog,
+    dir: consoleLog,
+    table: consoleLog,
+    trace: consoleLog,
+    warn: function () { hostLog('warn', Array.prototype.slice.call(arguments).map(fmtArg).join(' ')); },
+    error: consoleError,
+    assert: function (cond) { if (!cond) consoleError.apply(null, Array.prototype.slice.call(arguments, 1)); },
+    group: consoleLog,
+    groupCollapsed: consoleLog,
+    groupEnd: function () {},
+    time: function () {},
+    timeLog: function () {},
+    timeEnd: function () {},
+    count: function () {},
+    countReset: function () {},
+    clear: function () {}
+  };
 
   var TYPED_SLICE = Uint8Array.prototype.slice;
   var TYPED_SUBARRAY = Uint8Array.prototype.subarray;
@@ -505,9 +523,10 @@ internal object LxPrelude {
     try { callback(null, resp, resp.body); } catch (e) { hostLog('error', 'request callback error: ' + (e && e.stack || e)); }
   }
 
-  function scheduleTask(fn, delay) {
+  var pendingRequests = 0;
+  function scheduleTask(fn, delay, repeat) {
     var id = timerSeq++;
-    timers.push({ id: id, at: Date.now() + (parseInt(delay, 10) || 0), fn: fn });
+    timers.push({ id: id, at: Date.now() + (parseInt(delay, 10) || 0), fn: fn, delay: parseInt(delay, 10) || 0, repeat: !!repeat });
     return id;
   }
 
@@ -525,7 +544,10 @@ internal object LxPrelude {
   lx.request = function (url, options, callback) {
     if (typeof options === 'function') { callback = options; options = {}; }
     var cb = typeof callback === 'function' ? callback : function () {};
-    scheduleTask(function () { doRequest(url, options, cb); }, 0);
+    pendingRequests++;
+    scheduleTask(function () {
+      try { doRequest(url, options, cb); } finally { pendingRequests = Math.max(0, pendingRequests - 1); }
+    }, 0);
     return function () {};
   };
   lx.utils = lx.utils || {};
@@ -561,8 +583,9 @@ internal object LxPrelude {
   lx.utils.buffer.bufToString = function (buf, format) { return bufferToString(buf, format); };
   globalThis.lx = lx;
 
-  globalThis.setTimeout = function (fn, delay) { return scheduleTask(fn, delay); };
-  globalThis.clearTimeout = function (id) {
+  globalThis.setTimeout = function (fn, delay) { return scheduleTask(fn, delay, false); };
+  globalThis.setInterval = function (fn, delay) { return scheduleTask(fn, Math.max(16, parseInt(delay, 10) || 0), true); };
+  globalThis.clearInterval = globalThis.clearTimeout = function (id) {
     for (var i = 0; i < timers.length; i++) {
       if (timers[i].id === id) { timers.splice(i, 1); return; }
     }
@@ -604,6 +627,14 @@ internal object LxPrelude {
       }
       return snapshot();
     },
+    pending: function () {
+      var n = pendingRequests;
+      for (var i = 0; i < timers.length; i++) {
+        var t = timers[i];
+        if (!t.repeat && (t.at - Date.now()) <= 3000) n++;
+      }
+      return n;
+    },
     tick: function () {
       var now = Date.now();
       if (timers.length) {
@@ -615,7 +646,12 @@ internal object LxPrelude {
           timers = rest;
           for (var j = 0; j < due.length; j++) {
             try {
-              var fn = due[j].fn;
+              var task = due[j];
+              var fn = task.fn;
+              if (task.repeat) {
+                task.at = Date.now() + Math.max(16, task.delay || 16);
+                timers.push(task);
+              }
               if (typeof fn === 'function') fn();
               else if (typeof fn === 'string') (0, eval)(fn);
             } catch (e) { hostLog('error', 'timer error: ' + (e && e.stack || e)); }

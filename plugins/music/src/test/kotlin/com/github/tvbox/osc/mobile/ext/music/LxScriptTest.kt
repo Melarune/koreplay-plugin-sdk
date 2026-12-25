@@ -107,6 +107,11 @@ class LxScriptTest {
         assertTrue(js.contains("setTimeout"))
         // 前导层里的定时器/HTTP 必须异步排队，避免顶层脚本求值时同步阻塞网络。
         assertTrue(js.contains("scheduleTask"))
+        // 必须无条件覆盖 QuickJS wrapper 自带 console（其 stdout 默认抛错），否则脚本顶层 console.log 会初始化失败。
+        assertTrue(js.contains("globalThis.console ="))
+        assertTrue(js.contains("stdout:"))
+        assertTrue(js.contains("setInterval"))
+        assertTrue(js.contains("pending:"))
         assertFalse(js.contains("$"))
     }
 
