@@ -32,7 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 internal enum class MusicSection(val label: String) {
-    HOME("首页"), SEARCH("搜索"), MINE("我的")
+    HOME("主页"), SEARCH("搜索"), MINE("资料库")
 }
 
 internal enum class SearchKind(val label: String) {

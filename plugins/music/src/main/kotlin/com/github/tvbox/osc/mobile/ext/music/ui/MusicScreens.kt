@@ -3,9 +3,16 @@ package com.github.tvbox.osc.mobile.ext.music.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.res.Configuration
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,12 +22,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,23 +39,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,31 +79,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.ext.music.model.Lyrics
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Playlist
 import com.github.tvbox.osc.mobile.ext.music.model.Rank
 import com.github.tvbox.osc.mobile.ext.music.model.Song
+import com.github.tvbox.osc.mobile.ext.music.player.PlayMode
 import com.github.tvbox.osc.mobile.ext.music.player.PlayerStatus
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val activity = remember(context) { context.findMusicActivity() }
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    DisposableEffect(dispatcher, state.showPlayer, state.detail, state.section) {
+    val hostNav = HostNavigationBridge.controller()
+    var queueVisible by remember { mutableStateOf(false) }
+
+    DisposableEffect(dispatcher, state.showPlayer, state.detail, state.section, queueVisible) {
         val callback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    state.showPlayer && queueVisible -> queueVisible = false
                     state.showPlayer -> state.closePlayer()
                     state.detail != null -> state.closeDetail()
                     state.section != MusicSection.HOME -> state.selectSection(MusicSection.HOME)
@@ -99,83 +136,55 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
         dispatcher?.addCallback(callback)
         onDispose { callback.remove() }
     }
+    LaunchedEffect(state.showPlayer) { if (!state.showPlayer) queueVisible = false }
 
-    // 宿主导航是悬浮栏，不占用内容流：竖屏底部胶囊高 52dp + 10dp 外边距再加系统导航栏；
-    // 横屏导航在侧边，只需系统导航栏 + 16dp。bottomPadding 来自宿主（自定义导航时已含让位值）。
     val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val portrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-    val clearance = if (portrait) maxOf(bottomPadding, 62.dp + systemBottom) else maxOf(bottomPadding, systemBottom + 16.dp)
+    val hostHidden = hostNav.available
+    // 宿主导航隐藏成功（与短剧一致的全屏形态）时只让出系统手势条，最多 10dp；
+    // 旧宿主没有隐藏能力时退回按宿主传入的 bottomPadding 让位，保证不重叠。
+    val dockBottom = if (hostHidden) {
+        minOf(systemBottom, 10.dp) + 4.dp
+    } else {
+        maxOf(bottomPadding, systemBottom + 12.dp) + 4.dp
+    }
+    val hasMini = state.player.currentSong != null
+    val dockHeight = 58.dp + if (hasMini) 62.dp else 0.dp
+    val contentBottom = dockBottom + dockHeight + 18.dp
 
     MusicBackdrop(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            when (state.section) {
+                MusicSection.HOME -> HomeSection(state, contentBottom)
+                MusicSection.SEARCH -> SearchSection(state, contentBottom)
+                MusicSection.MINE -> LibrarySection(state, onOpenSettings, contentBottom)
+            }
+        }
         Column(
             Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(bottom = clearance),
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp)
+                .padding(bottom = dockBottom),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            MusicTopBar(state, onOpenSettings)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (state.section) {
-                    MusicSection.HOME -> HomeSection(state)
-                    MusicSection.SEARCH -> SearchSection(state)
-                    MusicSection.MINE -> MineSection(state, onOpenSettings)
-                }
-            }
-            state.message?.let { text -> MessageBar(text) { state.consumeMessage() } }
-            state.player.currentSong?.let { MiniPlayerBar(state) }
+            if (hasMini) MiniPlayerCapsule(state)
+            DockTabBar(state, onOpenSettings)
+        }
+        state.message?.let { text ->
+            MusicToast(
+                text = text,
+                onDismiss = { state.consumeMessage() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 24.dp, end = 24.dp, bottom = contentBottom),
+            )
         }
         if (state.detail != null) {
             DetailOverlay(state)
         }
         if (state.showPlayer) {
-            PlayerOverlay(state)
+            PlayerOverlay(state, queueVisible) { queueVisible = !queueVisible }
         }
-    }
-}
-
-/** 顶部分段切换（首页/搜索/我的）与设置入口；底部导航交给宿主，避免双层导航重叠。 */
-@Composable
-private fun MusicTopBar(state: MusicAppState, onOpenSettings: () -> Unit) {
-    val palette = musicPalette()
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier.height(36.dp).clip(RoundedCornerShape(999.dp)).background(palette.fill).padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MusicSection.entries.forEach { item ->
-                val selected = state.section == item
-                Box(
-                    Modifier
-                        .height(30.dp)
-                        .musicClick(pressed = 0.94f) { state.selectSection(item) }
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) palette.accent else Color.Transparent)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        item.label,
-                        color = if (selected) palette.onAccent else palette.secondary,
-                        fontSize = MusicTokens.Footnote,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        MusicIconButton(
-            icon = Icons.Rounded.Settings,
-            contentDescription = "音乐设置",
-            onClick = onOpenSettings,
-            size = 36.dp,
-            iconSize = 20.dp,
-            tint = palette.secondary,
-            filled = false,
-        )
     }
 }
 
@@ -188,214 +197,550 @@ private fun Context.findMusicActivity(): Activity? {
     return null
 }
 
-// ---------------------------------------------------------------- 顶部通用
+// ---------------------------------------------------------------- 通用头部/提示
 
 @Composable
-private fun MessageBar(text: String, onDismiss: () -> Unit) {
+private fun MusicHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
     val palette = musicPalette()
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.accentSoft)
-            .rowClick(onClick = onDismiss)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+    Row(
+        modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text, color = palette.accent, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
-            Text("知道了", color = palette.accent.copy(alpha = 0.7f), fontSize = MusicTokens.Tiny)
+        Text(
+            title,
+            color = palette.label,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-1).sp,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) trailing()
+    }
+}
+
+@Composable
+private fun MusicToast(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = musicPalette()
+    LaunchedEffect(text) {
+        delay(2600)
+        onDismiss()
+    }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (palette.dark) Color(0xFF2C2C2E).copy(alpha = 0.95f) else Color(0xFF1C1C1E).copy(alpha = 0.88f))
+            .rowClick(onClick = onDismiss)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Color.White, fontSize = 13.sp, maxLines = 2, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun PlatformPill(platform: Platform, expanded: Boolean, onClick: () -> Unit) {
+    val palette = musicPalette()
+    val accent = platformAccent(platform)
+    GlassSurface(
+        modifier = Modifier.height(30.dp).musicClick(pressed = 0.94f, onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+    ) {
+        Row(
+            Modifier.height(30.dp).padding(start = 8.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(6.dp))
+            Text(platformShort(platform), color = palette.label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.width(3.dp))
+            Icon(
+                Icons.Rounded.ExpandMore,
+                null,
+                tint = accent,
+                modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+            )
         }
     }
 }
 
 @Composable
-private fun PlatformSelector(selected: Platform, onSelect: (Platform) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun PlatformMenu(
+    current: Platform,
+    onSelect: (Platform) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = musicPalette()
+    Column(
+        modifier
+            .width(176.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.glassMenu)
+            .border(0.5.dp, palette.glassBorder, RoundedCornerShape(14.dp))
+            .padding(6.dp),
     ) {
         Platform.entries.forEach { platform ->
-            MusicSelectPill(platform.label, selected == platform, { onSelect(platform) })
+            val selected = platform == current
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) palette.accentSoft else Color.Transparent)
+                    .musicClick(pressed = 0.97f) { onSelect(platform) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(platformAccent(platform)))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    platform.label,
+                    color = if (selected) palette.accent else palette.label,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selected) {
+                    Icon(Icons.Rounded.Check, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun PlatformBadge(platform: Platform) {
+    val accent = platformAccent(platform)
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(accent.copy(alpha = 0.16f))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    ) {
+        Text(platformShort(platform), color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 // ---------------------------------------------------------------- 首页
 
 @Composable
-private fun HomeSection(state: MusicAppState) {
-    val palette = musicPalette()
+private fun HomeSection(state: MusicAppState, bottomInset: Dp) {
+    var menuOpen by remember { mutableStateOf(false) }
     // 首次进入首页（以及默认平台变化后）自动拉取榜单，无需先点击平台。
     LaunchedEffect(state.homePlatform) { state.ensureRanks() }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            Column {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("音乐", color = palette.label, fontSize = MusicTokens.LargeTitle, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    MusicTag("五平台")
-                }
-                Spacer(Modifier.height(4.dp))
-                Text("QQ / 酷我 / 网易云 / 酷狗 / 咪咕，搜索、榜单、歌单与多源取链", color = palette.secondary, fontSize = MusicTokens.Footnote)
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomInset),
+        ) {
+            item {
+                MusicHeader(
+                    title = "现在就听",
+                    trailing = { PlatformPill(state.homePlatform, menuOpen) { menuOpen = !menuOpen } },
+                )
             }
-        }
-        item {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.fill)
-                    .border(1.dp, palette.separator, RoundedCornerShape(14.dp))
-                    .rowClick { state.selectSection(MusicSection.SEARCH) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Search, null, tint = palette.tertiary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("搜索歌曲、歌手或歌单", color = palette.tertiary, fontSize = MusicTokens.Body)
+            item { DuoShelf(state) }
+            when {
+                state.ranksLoading && state.ranks.isEmpty() -> item { LoadingHint("正在加载榜单…") }
+                state.ranksError != null && state.ranks.isEmpty() -> item {
+                    ErrorCard(state.ranksError ?: "榜单加载失败", "重试") { state.ensureRanks(force = true) }
+                }
+                state.ranks.isEmpty() -> item { EmptyHint("该平台暂未提供榜单，点右上角切换其他平台") }
+                else -> {
+                    item { SectionHead("精品榜单", action = "换一批") { state.ensureRanks(force = true) } }
+                    items(state.ranks.chunked(3)) { row ->
+                        RankGridRow(row, state.homePlatform) { rank -> state.openRank(state.homePlatform, rank) }
+                    }
+                    item { Spacer(Modifier.height(24.dp)) }
                 }
             }
-        }
-        item {
-            Column {
-                Text("榜单平台", color = palette.secondary, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                PlatformSelector(state.homePlatform, { state.selectHomePlatform(it) })
+            if (state.history.isNotEmpty()) {
+                item { SectionHead("最近播放") }
+                items(state.history.take(8).chunked(2)) { row ->
+                    HotRow(row, state) { song -> state.playSong(song, state.history) }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
-        item {
-            SectionHeader("热门榜单")
+        if (menuOpen) {
+            Box(Modifier.fillMaxSize().rowClick { menuOpen = false })
+            PlatformMenu(
+                current = state.homePlatform,
+                onSelect = { platform ->
+                    menuOpen = false
+                    state.selectHomePlatform(platform)
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.dp, end = 20.dp),
+            )
         }
-        when {
-            state.ranksLoading && state.ranks.isEmpty() -> item { LoadingRow("正在加载榜单…") }
-            state.ranksError != null && state.ranks.isEmpty() -> item {
-                ErrorCard(state.ranksError ?: "加载失败", "重试") { state.ensureRanks(force = true) }
-            }
-            state.ranks.isEmpty() -> item { EmptyHint("该平台暂未提供榜单，切换其他平台看看吧") }
-            else -> items(state.ranks.size) { index ->
-                val rank = state.ranks[index]
-                RankRow(rank) { state.openRank(state.homePlatform, rank) }
-            }
-        }
-        item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
 @Composable
-private fun RankRow(rank: Rank, onClick: () -> Unit) {
+private fun SectionHead(
+    title: String,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     val palette = musicPalette()
     Row(
-        Modifier
-            .fillMaxWidth()
-            .rowClick(onClick = onClick)
-            .clip(RoundedCornerShape(14.dp))
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        CoverArt(rank.cover, Modifier.size(58.dp), corner = 12.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(rank.name, color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val subtitle = listOf(rank.updateTime, rank.description).filter { it.isNotBlank() }.joinToString(" · ")
+        Text(
+            title,
+            color = palette.label,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.6).sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (action != null && onAction != null) {
+            Text(
+                action,
+                color = palette.accent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .musicClick(pressed = 0.92f, onClick = onAction)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DuoShelf(state: MusicAppState) {
+    val ranks = state.ranks
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val first = ranks.getOrNull(0)
+        DuoCard(
+            kicker = "猜你喜欢",
+            title = first?.name ?: if (state.ranksLoading) "正在加载…" else "暂无榜单",
+            subtitle = first?.let { rank ->
+                listOf(rank.updateTime, rank.description).filter { it.isNotBlank() }.joinToString(" · ")
+            }?.ifBlank { state.homePlatform.label } ?: state.homePlatform.label,
+            cover = first?.cover.orEmpty(),
+            accent = platformAccent(state.homePlatform),
+            modifier = Modifier.weight(1f),
+            onClick = {
+                if (first != null) state.openRank(state.homePlatform, first) else state.ensureRanks(force = true)
+            },
+        )
+        val second = ranks.getOrNull(1)
+        DuoCard(
+            kicker = "听歌雷达",
+            title = second?.name ?: "精品榜单",
+            subtitle = second?.description?.ifBlank { state.homePlatform.label } ?: "换一批看看",
+            cover = second?.cover.orEmpty(),
+            accent = Color(0xFF0A84FF),
+            modifier = Modifier.weight(1f),
+            onClick = {
+                if (second != null) state.openRank(state.homePlatform, second) else state.ensureRanks(force = true)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DuoCard(
+    kicker: String,
+    title: String,
+    subtitle: String,
+    cover: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val palette = musicPalette()
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier
+            .height(176.dp)
+            .musicClick(pressed = 0.97f, onClick = onClick)
+            .clip(shape)
+            .background(if (palette.dark) Color(0xFF1C1C1E) else Color(0xFFE8E8ED)),
+    ) {
+        if (cover.isNotBlank()) {
+            AsyncImage(
+                model = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(listOf(accent.copy(alpha = 0.62f), Color(0xFF1C1C1E).copy(alpha = 0.9f))),
+                ),
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.10f),
+                    0.45f to Color.Transparent,
+                    0.72f to Color.Black.copy(alpha = 0.22f),
+                    1f to Color.Black.copy(alpha = 0.60f),
+                ),
+            ),
+        )
+        Row(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(12.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.22f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+                .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+            Spacer(Modifier.width(6.dp))
+            Text(kicker, color = Color.White.copy(alpha = 0.98f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+        ) {
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (subtitle.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                Text(subtitle, color = palette.secondary, fontSize = MusicTokens.Footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    subtitle,
+                    color = Color.White.copy(alpha = 0.84f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        Icon(Icons.Rounded.ChevronRight, null, tint = palette.tertiary, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun RankGridRow(items: List<Rank>, platform: Platform, onClick: (Rank) -> Unit) {
+    val palette = musicPalette()
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items.forEach { rank ->
+            Column(
+                Modifier.weight(1f).musicClick(pressed = 0.96f) { onClick(rank) },
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .shadow(6.dp, RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surface2),
+                ) {
+                    if (rank.cover.isNotBlank()) {
+                        AsyncImage(
+                            model = rank.cover,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.linearGradient(
+                                    listOf(platformAccent(platform).copy(alpha = 0.58f), palette.surface2),
+                                ),
+                            ),
+                        )
+                    }
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.24f)),
+                        ),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    rank.name,
+                    color = palette.label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        repeat(3 - items.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun HotRow(items: List<Song>, state: MusicAppState, onClick: (Song) -> Unit) {
+    val palette = musicPalette()
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items.forEach { song ->
+            Row(
+                Modifier
+                    .weight(1f)
+                    .musicClick(pressed = 0.97f) { onClick(song) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CoverArt(song.cover, Modifier.size(48.dp), corner = 9.dp, iconSize = 18.dp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song.name,
+                        color = palette.label,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlatformBadge(song.platform)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            song.artistLine(),
+                            color = palette.secondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        if (items.size == 1) Spacer(Modifier.weight(1f))
     }
 }
 
 // ---------------------------------------------------------------- 搜索
 
 @Composable
-private fun SearchSection(state: MusicAppState) {
+private fun SearchSection(state: MusicAppState, bottomInset: Dp) {
     val palette = musicPalette()
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        MusicHeader(title = "搜索", modifier = Modifier.padding(horizontal = 20.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.fill)
-                    .border(1.dp, palette.separator, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF787880).copy(alpha = if (palette.dark) 0.28f else 0.16f))
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Search, null, tint = palette.tertiary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Search, null, tint = palette.tertiary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (state.searchText.isEmpty()) {
-                        Text("歌曲 / 歌手 / 歌单关键词", color = palette.tertiary, fontSize = MusicTokens.Body)
+                        Text("歌曲、歌手、歌单", color = palette.tertiary, fontSize = 17.sp, maxLines = 1)
                     }
                     BasicTextField(
                         value = state.searchText,
                         onValueChange = { state.onSearchTextChange(it) },
                         singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = palette.label, fontSize = MusicTokens.Body),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.accent),
+                        textStyle = TextStyle(color = palette.label, fontSize = 17.sp),
+                        cursorBrush = SolidColor(palette.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { state.submitSearch() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (state.searchText.isNotEmpty()) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        "清空",
+                        tint = palette.tertiary,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .musicClick(pressed = 0.9f) { state.onSearchTextChange("") }
+                            .padding(2.dp),
+                    )
+                }
             }
-            Spacer(Modifier.width(8.dp))
-            MusicPillButton("搜索", onClick = { state.submitSearch() }, height = 42.dp)
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
             SearchKind.entries.forEach { kind ->
-                MusicSelectPill(kind.label, state.searchKind == kind, { state.selectSearchKind(kind) }, Modifier.padding(end = 8.dp))
+                SearchTab(kind.label, state.searchKind == kind) { state.selectSearchKind(kind) }
             }
-            Spacer(Modifier.weight(1f))
-            Text("搜索平台：${state.searchPlatform.label}", color = palette.tertiary, fontSize = MusicTokens.Tiny)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            PlatformSelector(
-                selected = state.searchPlatform,
-                onSelect = { state.selectSearchPlatform(it) },
-            )
+        MusicDivider(Modifier.padding(horizontal = 20.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Platform.entries.forEach { platform ->
+                MusicSelectPill(platform.label, state.searchPlatform == platform, { state.selectSearchPlatform(platform) })
+            }
         }
-        Spacer(Modifier.height(6.dp))
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = bottomInset),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (state.searchedKeyword.isBlank()) {
                 if (state.searchHistory.isNotEmpty()) {
                     item {
-                        SectionHeader("搜索历史", trailing = {
-                            MusicPillButton("清空", onClick = { state.clearSearchHistory() }, filled = false, height = 30.dp)
-                        })
+                        SectionHead("搜索历史", action = "清空") { state.clearSearchHistory() }
                     }
-                    items(state.searchHistory.size) { index ->
-                        val keyword = state.searchHistory[index]
+                    item {
                         Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .rowClick { state.submitSearch(keyword) }
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Search, null, tint = palette.tertiary, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(keyword, color = palette.label, fontSize = MusicTokens.Body)
+                            state.searchHistory.forEach { keyword ->
+                                Box(
+                                    Modifier
+                                        .musicClick(pressed = 0.94f) { state.submitSearch(keyword) }
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0xFF787880).copy(alpha = if (palette.dark) 0.24f else 0.16f))
+                                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                                ) {
+                                    Text(keyword, color = palette.secondary, fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
                         }
                     }
                 } else {
-                    item { EmptyHint("输入关键词，搜索 ${state.searchPlatform.label} 的歌曲或歌单") }
+                    item {
+                        EmptyHint("搜索 ${state.searchPlatform.label} 曲库\n输入歌名、歌手或歌单关键词")
+                    }
                 }
+                item { Spacer(Modifier.height(12.dp)) }
                 return@LazyColumn
             }
             if (state.searchKind == SearchKind.PLAYLISTS && state.searchPlatform == Platform.MIGU) {
@@ -405,9 +750,9 @@ private fun SearchSection(state: MusicAppState) {
             }
             when {
                 state.searchLoading && state.searchKind == SearchKind.SONGS && state.searchSongs.isEmpty() ->
-                    item { LoadingRow("正在搜索歌曲…") }
+                    item { LoadingHint("正在搜索歌曲…") }
                 state.searchLoading && state.searchKind == SearchKind.PLAYLISTS && state.searchPlaylists.isEmpty() ->
-                    item { LoadingRow("正在搜索歌单…") }
+                    item { LoadingHint("正在搜索歌单…") }
                 state.searchError != null && currentSearchEmpty(state) -> item {
                     ErrorCard(state.searchError ?: "搜索失败", "重试") { state.retrySearch() }
                 }
@@ -432,17 +777,17 @@ private fun SearchSection(state: MusicAppState) {
                         }
                     }
                     if (state.searchLoading) {
-                        item { LoadingRow("加载中…") }
+                        item { LoadingHint("加载中…") }
                     } else if (state.searchHasMore) {
                         item {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                MusicPillButton("加载更多", onClick = { state.loadMoreSearch() }, filled = false)
+                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                MusicPillButton("加载更多", onClick = { state.loadMoreSearch() }, filled = false, height = 38.dp)
                             }
                         }
                     } else if (!currentSearchEmpty(state)) {
                         item {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                Text("已到末尾", color = palette.tertiary, fontSize = MusicTokens.Footnote)
+                            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                                Text("已到末尾", color = palette.tertiary, fontSize = 12.sp)
                             }
                         }
                     }
@@ -450,6 +795,32 @@ private fun SearchSection(state: MusicAppState) {
             }
             item { Spacer(Modifier.height(12.dp)) }
         }
+    }
+}
+
+@Composable
+private fun SearchTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = musicPalette()
+    Column(
+        Modifier.musicClick(pressed = 0.94f, onClick = onClick).padding(top = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            label,
+            color = if (selected) palette.label else palette.tertiary,
+            fontSize = 16.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(9.dp))
+        Box(
+            Modifier
+                .width(18.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (selected) palette.accent else Color.Transparent),
+        )
+        Spacer(Modifier.height(1.dp))
     }
 }
 
@@ -463,14 +834,21 @@ private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .rowClick(onClick = onClick)
-            .clip(RoundedCornerShape(14.dp))
-            .padding(8.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverArt(playlist.cover, Modifier.size(54.dp), corner = 12.dp)
+        CoverArt(playlist.cover, Modifier.size(56.dp), corner = 12.dp, iconSize = 20.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(playlist.name, color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                playlist.name,
+                color = palette.label,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Spacer(Modifier.height(3.dp))
             val meta = buildString {
                 if (playlist.creator.isNotBlank()) append(playlist.creator)
@@ -483,11 +861,14 @@ private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
                     append("${formatCount(playlist.playCount)} 播放")
                 }
             }
-            if (meta.isNotBlank()) {
-                Text(meta, color = palette.secondary, fontSize = MusicTokens.Footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlatformBadge(playlist.platform)
+                if (meta.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(meta, color = palette.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        MusicTag(playlist.platform.label)
     }
 }
 
@@ -497,115 +878,163 @@ private fun formatCount(count: Long): String = when {
     else -> count.toString()
 }
 
-// ---------------------------------------------------------------- 我的
+// ---------------------------------------------------------------- 资料库
 
 @Composable
-private fun MineSection(state: MusicAppState, onOpenSettings: () -> Unit) {
+private fun LibrarySection(state: MusicAppState, onOpenSettings: () -> Unit, bottomInset: Dp) {
     val palette = musicPalette()
+    var expanded by remember { mutableStateOf("fav") }
+    LaunchedEffect(Unit) { state.refreshLibrary() }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomInset),
     ) {
+        item { MusicHeader(title = "资料库") }
         item {
-            Text("我的", color = palette.label, fontSize = MusicTokens.LargeTitle, fontWeight = FontWeight.Bold)
+            LibItem(
+                icon = Icons.Rounded.Favorite,
+                label = "喜欢的音乐",
+                count = state.favorites.size.toString(),
+                expanded = expanded == "fav",
+            ) { expanded = if (expanded == "fav") "" else "fav" }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MusicCard(Modifier.weight(1f)) {
-                    Column {
-                        Text(state.favorites.size.toString(), color = palette.accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Text("收藏歌曲", color = palette.secondary, fontSize = MusicTokens.Footnote)
+        if (expanded == "fav") {
+            if (state.favorites.isEmpty()) {
+                item { EmptyHint("还没有收藏，点歌曲右侧的爱心即可收藏") }
+            } else {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MusicPillButton(
+                            "播放全部",
+                            onClick = { state.playAll(state.favorites) },
+                            icon = Icons.Rounded.PlayArrow,
+                            height = 34.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("共 ${state.favorites.size} 首", color = palette.secondary, fontSize = 13.sp)
                     }
                 }
-                MusicCard(Modifier.weight(1f)) {
-                    Column {
-                        Text(state.history.size.toString(), color = palette.label, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Text("播放历史", color = palette.secondary, fontSize = MusicTokens.Footnote)
-                    }
-                }
-            }
-        }
-        item {
-            SectionHeader("我的收藏", trailing = {
-                if (state.favorites.isNotEmpty()) {
-                    MusicPillButton("播放全部", onClick = { state.playAll(state.favorites) }, height = 32.dp)
-                }
-            })
-        }
-        if (state.favorites.isEmpty()) {
-            item { EmptyHint("还没有收藏，去歌曲右侧点一下爱心吧") }
-        } else {
-            items(state.favorites.size) { index ->
-                val song = state.favorites[index]
-                SongRow(
-                    song = song,
-                    index = index + 1,
-                    contextList = state.favorites,
-                    showPlatform = true,
-                    favorite = true,
-                    onClick = { state.playSong(song, state.favorites) },
-                    onFavorite = { state.toggleFavorite(song) },
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(4.dp))
-            SectionHeader("最近播放", trailing = {
-                if (state.history.isNotEmpty()) {
-                    MusicPillButton("清空", onClick = { state.clearHistory() }, filled = false, height = 30.dp)
-                }
-            })
-        }
-        if (state.history.isEmpty()) {
-            item { EmptyHint("播放过的歌曲会出现在这里") }
-        } else {
-            items(state.history.size.coerceAtMost(30)) { index ->
-                val song = state.history[index]
-                SongRow(
-                    song = song,
-                    index = index + 1,
-                    contextList = state.history,
-                    showPlatform = true,
-                    favorite = state.favorites.any { it.stableKey == song.stableKey },
-                    onClick = { state.playSong(song, state.history) },
-                    onFavorite = { state.toggleFavorite(song) },
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(4.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MusicTokens.CardRadius))
-                    .background(palette.fill)
-                    .border(1.dp, palette.separator, RoundedCornerShape(MusicTokens.CardRadius))
-                    .rowClick(onClick = onOpenSettings)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(palette.accentSoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Settings, null, tint = palette.accent, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("音乐设置", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "音质 ${state.quality.label} · ${state.sourcesSummary()} · 取链接口",
-                        color = palette.secondary,
-                        fontSize = MusicTokens.Footnote,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                items(state.favorites.size) { index ->
+                    val song = state.favorites[index]
+                    SongRow(
+                        song = song,
+                        index = index + 1,
+                        contextList = state.favorites,
+                        showPlatform = true,
+                        favorite = true,
+                        onClick = { state.playSong(song, state.favorites) },
+                        onFavorite = { state.toggleFavorite(song) },
                     )
                 }
-                Icon(Icons.Rounded.ChevronRight, null, tint = palette.tertiary, modifier = Modifier.size(20.dp))
             }
         }
-        item { Spacer(Modifier.height(12.dp)) }
+        item { MusicDivider(Modifier.padding(vertical = 2.dp)) }
+        item {
+            LibItem(
+                icon = Icons.Rounded.History,
+                label = "最近播放",
+                count = state.history.size.toString(),
+                expanded = expanded == "recent",
+            ) { expanded = if (expanded == "recent") "" else "recent" }
+        }
+        if (expanded == "recent") {
+            val history = state.history.take(60)
+            if (history.isEmpty()) {
+                item { EmptyHint("播放过的歌曲会出现在这里") }
+            } else {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MusicPillButton(
+                            "播放全部",
+                            onClick = { state.playAll(history) },
+                            icon = Icons.Rounded.PlayArrow,
+                            height = 34.dp,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "清空",
+                            color = palette.accent,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .musicClick(pressed = 0.94f) { state.clearHistory() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                items(history.size) { index ->
+                    val song = history[index]
+                    SongRow(
+                        song = song,
+                        index = index + 1,
+                        contextList = history,
+                        showPlatform = true,
+                        favorite = state.favorites.any { it.stableKey == song.stableKey },
+                        onClick = { state.playSong(song, history) },
+                        onFavorite = { state.toggleFavorite(song) },
+                    )
+                }
+            }
+        }
+        item { MusicDivider(Modifier.padding(vertical = 2.dp)) }
+        item {
+            LibItem(
+                icon = Icons.Rounded.Settings,
+                label = "音乐设置",
+                count = "",
+                expanded = false,
+                subtitle = "音质 ${state.quality.label} · ${state.sourcesSummary()}",
+                onClick = onOpenSettings,
+            )
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun LibItem(
+    icon: ImageVector,
+    label: String,
+    count: String,
+    expanded: Boolean,
+    subtitle: String = "",
+    onClick: () -> Unit,
+) {
+    val palette = musicPalette()
+    Row(
+        Modifier.fillMaxWidth().rowClick(onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = palette.accent, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = palette.label, fontSize = 17.sp)
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, color = palette.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (count.isNotBlank()) {
+            Text(count, color = palette.tertiary, fontSize = 15.sp)
+            Spacer(Modifier.width(8.dp))
+        }
+        if (subtitle.isBlank()) {
+            Text(
+                "›",
+                color = palette.tertiary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Light,
+                modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 90f else 0f },
+            )
+        }
     }
 }
 
@@ -620,33 +1049,34 @@ internal fun SongRow(
     favorite: Boolean,
     onClick: () -> Unit,
     onFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = musicPalette()
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .rowClick(onClick = onClick)
-            .clip(RoundedCornerShape(14.dp))
-            .padding(horizontal = 6.dp, vertical = 7.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (index != null) {
             Text(
                 index.toString(),
                 color = palette.tertiary,
-                fontSize = MusicTokens.Footnote,
+                fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(26.dp),
             )
         }
-        CoverArt(song.cover, Modifier.size(46.dp), corner = 10.dp, iconSize = 18.dp)
+        CoverArt(song.cover, Modifier.size(48.dp), corner = 9.dp, iconSize = 18.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     song.name,
                     color = palette.label,
-                    fontSize = MusicTokens.Body,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -658,19 +1088,21 @@ internal fun SongRow(
                 }
             }
             Spacer(Modifier.height(2.dp))
-            val meta = buildString {
-                append(song.artistLine())
-                if (song.album.isNotBlank()) append(" · ").append(song.album)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showPlatform) {
+                    PlatformBadge(song.platform)
+                    Spacer(Modifier.width(6.dp))
+                }
+                val meta = buildString {
+                    append(song.artistLine())
+                    if (song.album.isNotBlank()) append(" · ").append(song.album)
+                }
+                Text(meta, color = palette.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(meta, color = palette.secondary, fontSize = MusicTokens.Footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (showPlatform) {
-            MusicTag(song.platform.label)
-            Spacer(Modifier.width(4.dp))
         }
         if (song.durationSec > 0) {
-            Text(formatTime(song.durationSec * 1000L), color = palette.tertiary, fontSize = MusicTokens.Tiny)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(formatTime(song.durationSec * 1000L), color = palette.tertiary, fontSize = 11.sp)
         }
         MusicIconButton(
             icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -685,89 +1117,183 @@ internal fun SongRow(
 }
 
 @Composable
-private fun LoadingRow(text: String) {
+private fun LoadingHint(text: String) {
     val palette = musicPalette()
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 20.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, color = palette.secondary, fontSize = MusicTokens.Subhead)
+    Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = palette.secondary, fontSize = 14.sp)
     }
 }
 
 @Composable
-private fun ErrorCard(text: String, actionLabel: String, onAction: () -> Unit) {
+private fun ErrorCard(text: String, actionLabel: String, modifier: Modifier = Modifier, onAction: () -> Unit) {
     val palette = musicPalette()
-    MusicCard(Modifier.fillMaxWidth()) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, color = palette.secondary, fontSize = MusicTokens.Subhead, textAlign = TextAlign.Center)
+    MusicCard(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, color = palette.secondary, fontSize = 14.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
             MusicPillButton(actionLabel, onClick = onAction, height = 34.dp)
         }
     }
 }
 
-// ---------------------------------------------------------------- 迷你播放器
+// ---------------------------------------------------------------- 悬浮 Dock（迷你播放器 + 胶囊底栏）
 
 @Composable
-private fun MiniPlayerBar(state: MusicAppState) {
+private fun MiniPlayerCapsule(state: MusicAppState) {
     val palette = musicPalette()
     val player = state.player
     val song = player.currentSong ?: return
     val fraction = if (player.durationMs > 0L) (player.positionMs.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f
-    Column(
-        Modifier
+    val transition = rememberInfiniteTransition(label = "miniArtSpin")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
+        label = "miniArtAngle",
+    )
+    val lyricLine = if (player.lyrics.isEmpty) {
+        ""
+    } else {
+        player.lyrics.lines.getOrNull(player.lyrics.indexAt(player.positionMs))?.text.orEmpty()
+    }
+
+    GlassSurface(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(palette.fill)
-            .border(1.dp, palette.separator, RoundedCornerShape(16.dp))
-            .rowClick { state.openPlayer() },
+            .height(58.dp)
+            .musicClick(pressed = 0.98f) { state.openPlayer() },
+        shape = RoundedCornerShape(999.dp),
     ) {
+        if (fraction > 0f) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .height(58.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(0xFFFA2D48).copy(alpha = if (palette.dark) 0.32f else 0.24f),
+                                Color(0xFFFA2D48).copy(alpha = 0.02f),
+                            ),
+                        ),
+                    ),
+            )
+        }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().padding(start = 7.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverArt(song.cover, Modifier.size(42.dp), corner = 10.dp, iconSize = 18.dp)
+            CoverArt(
+                song.cover,
+                Modifier
+                    .size(44.dp)
+                    .graphicsLayer { rotationZ = if (player.isPlaying) angle else 0f },
+                corner = 22.dp,
+                iconSize = 18.dp,
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(song.name, color = palette.label, fontSize = MusicTokens.Subhead, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    when {
-                        player.status == PlayerStatus.RESOLVING -> "正在解析音源…"
-                        player.status == PlayerStatus.PREPARING -> "正在缓冲…"
-                        player.status == PlayerStatus.ERROR -> player.errorMessage ?: "播放失败"
-                        else -> song.artistLine()
+                    song.name,
+                    color = palette.label,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(1.dp))
+                val sub = when {
+                    lyricLine.isNotBlank() -> lyricLine
+                    player.status == PlayerStatus.RESOLVING -> "正在解析音源…"
+                    player.status == PlayerStatus.PREPARING -> "正在缓冲…"
+                    player.status == PlayerStatus.ERROR -> player.errorMessage ?: "播放失败"
+                    else -> song.artistLine()
+                }
+                Text(
+                    sub,
+                    color = when {
+                        lyricLine.isNotBlank() -> palette.npLyricOn
+                        player.status == PlayerStatus.ERROR -> Color(0xFFE5534B)
+                        else -> palette.secondary
                     },
-                    color = if (player.status == PlayerStatus.ERROR) Color(0xFFE5534B) else palette.secondary,
-                    fontSize = MusicTokens.Footnote,
+                    fontSize = if (lyricLine.isNotBlank()) 13.sp else 12.sp,
+                    fontWeight = if (lyricLine.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            MusicIconButton(
-                icon = if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (player.isPlaying) "暂停" else "播放",
-                onClick = { player.toggle() },
-                size = 38.dp,
-                iconSize = 24.dp,
-            )
-            Spacer(Modifier.width(2.dp))
-            MusicIconButton(
-                icon = Icons.Rounded.SkipNext,
-                contentDescription = "下一首",
-                onClick = { player.next() },
-                size = 38.dp,
-                iconSize = 24.dp,
-                filled = false,
-            )
-        }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(palette.separator)) {
-            if (fraction > 0f) {
-                Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(palette.accent))
+            Box(
+                Modifier.size(40.dp).musicClick(pressed = 0.86f) { player.toggle() }.clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (player.isPreparing) {
+                    CircularProgressIndicator(color = palette.label, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                } else {
+                    Icon(
+                        if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (player.isPlaying) "暂停" else "播放",
+                        tint = palette.label,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+            Box(
+                Modifier.size(40.dp).musicClick(pressed = 0.86f) { player.next() }.clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.SkipNext, "下一首", tint = palette.label, modifier = Modifier.size(24.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun DockTabBar(state: MusicAppState, onOpenSettings: () -> Unit) {
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth().height(58.dp),
+        shape = RoundedCornerShape(28.dp),
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            DockItem("主页", Icons.Rounded.Home, state.section == MusicSection.HOME) {
+                state.selectSection(MusicSection.HOME)
+            }
+            DockItem("搜索", Icons.Rounded.Search, state.section == MusicSection.SEARCH) {
+                state.selectSection(MusicSection.SEARCH)
+            }
+            DockItem("资料库", Icons.Rounded.ViewList, state.section == MusicSection.MINE) {
+                state.selectSection(MusicSection.MINE)
+            }
+            DockItem("设置", Icons.Rounded.Settings, false) { onOpenSettings() }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.DockItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val palette = musicPalette()
+    val tint = if (selected) palette.accent else palette.secondary.copy(alpha = 0.78f)
+    val scale by animateFloatAsState(
+        if (selected) 1.12f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "dockIconScale",
+    )
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .musicClick(pressed = 0.9f, onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            icon,
+            label,
+            tint = tint,
+            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -781,59 +1307,117 @@ private fun DetailOverlay(state: MusicAppState) {
         is DetailTarget.RankTarget -> target.platform.label
         is DetailTarget.PlaylistTarget -> target.platform.label
     }
-    MusicBackdrop(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(palette.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MusicIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = { state.closeDetail() })
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(state.detailTitle, color = palette.label, fontSize = MusicTokens.Title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (state.detailSubtitle.isNotBlank()) {
-                        Text(state.detailSubtitle, color = palette.secondary, fontSize = MusicTokens.Footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                MusicIconButton(Icons.Rounded.Refresh, "刷新", onClick = { state.reloadDetail() })
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    state.detailTitle,
+                    color = palette.label,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                MusicIconButton(Icons.Rounded.Refresh, "刷新", onClick = { state.reloadDetail() }, filled = false, tint = palette.secondary)
             }
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CoverArt(state.detailCover, Modifier.size(96.dp), corner = 16.dp, iconSize = 34.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(state.detailTitle, color = palette.label, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth().height(250.dp)) {
+                        if (state.detailCover.isNotBlank()) {
+                            AsyncImage(
+                                model = state.detailCover,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Box(
+                                Modifier.fillMaxSize().background(
+                                    Brush.linearGradient(listOf(palette.accent.copy(alpha = 0.42f), palette.bg)),
+                                ),
+                            )
+                        }
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    0f to palette.bg.copy(alpha = 0.12f),
+                                    0.42f to palette.bg.copy(alpha = 0.50f),
+                                    1f to palette.bg,
+                                ),
+                            ),
+                        )
+                        Column(
+                            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                        ) {
+                            Text(
+                                state.detailTitle,
+                                color = palette.label,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.8).sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 MusicTag(platformLabel)
+                                Spacer(Modifier.width(6.dp))
                                 MusicTag("${state.detailSongs.size} 首")
+                                if (state.detailSubtitle.isNotBlank()) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        state.detailSubtitle,
+                                        color = palette.secondary,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                             if (state.detailDescription.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
-                                Text(state.detailDescription, color = palette.secondary, fontSize = MusicTokens.Footnote, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    state.detailDescription,
+                                    color = palette.secondary,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 }
                 item {
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MusicPillButton("播放全部", onClick = { state.playDetailAll() }, icon = Icons.Rounded.PlayArrow, height = 38.dp, enabled = state.detailSongs.isNotEmpty())
+                        MusicPillButton(
+                            "播放全部",
+                            onClick = { state.playDetailAll() },
+                            icon = Icons.Rounded.PlayArrow,
+                            height = 40.dp,
+                            enabled = state.detailSongs.isNotEmpty(),
+                        )
                         Spacer(Modifier.width(10.dp))
-                        Text("共 ${state.detailSongs.size} 首", color = palette.secondary, fontSize = MusicTokens.Footnote)
+                        Text("共 ${state.detailSongs.size} 首", color = palette.secondary, fontSize = 13.sp)
                     }
                 }
                 when {
-                    state.detailLoading -> item { LoadingRow("正在加载歌曲…") }
+                    state.detailLoading -> item { LoadingHint("正在加载歌曲…") }
                     state.detailError != null && state.detailSongs.isEmpty() -> item {
-                        ErrorCard(state.detailError ?: "加载失败", "重试") { state.reloadDetail() }
+                        ErrorCard(
+                            text = state.detailError ?: "加载失败",
+                            actionLabel = "重试",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        ) { state.reloadDetail() }
                     }
                     else -> items(state.detailSongs.size) { index ->
                         val song = state.detailSongs[index]
@@ -845,10 +1429,11 @@ private fun DetailOverlay(state: MusicAppState) {
                             favorite = state.favorites.any { it.stableKey == song.stableKey },
                             onClick = { state.playDetailFrom(index) },
                             onFavorite = { state.toggleFavorite(song) },
+                            modifier = Modifier.padding(horizontal = 14.dp),
                         )
                     }
                 }
-                item { Spacer(Modifier.height(16.dp)) }
+                item { Spacer(Modifier.height(20.dp)) }
             }
         }
     }
@@ -857,242 +1442,357 @@ private fun DetailOverlay(state: MusicAppState) {
 // ---------------------------------------------------------------- 全屏播放页
 
 @Composable
-private fun PlayerOverlay(state: MusicAppState) {
+private fun PlayerOverlay(state: MusicAppState, queueVisible: Boolean, onToggleQueue: () -> Unit) {
     val palette = musicPalette()
     val player = state.player
     val song = player.currentSong ?: return
     val favorite = state.favorites.any { it.stableKey == song.stableKey }
     val fraction = if (player.durationMs > 0L) (player.positionMs.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f
+    val context = LocalContext.current
+    val screenWidth = context.resources.configuration.screenWidthDp.dp
+    val artSize = minOf(screenWidth * 0.72f, 320.dp)
+    val totalMs = if (player.durationMs > 0L) player.durationMs else song.durationSec * 1000L
 
-    MusicBackdrop(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(palette.npBg)) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    listOf(
+                        Color(0xFFFA2D48).copy(alpha = if (palette.dark) 0.22f else 0.22f),
+                        Color.Transparent,
+                    ),
+                ),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    listOf(
+                        Color(0xFFF0C8D2).copy(alpha = if (palette.dark) 0.08f else 0.32f),
+                        Color.Transparent,
+                    ),
+                ),
+            ),
+        )
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .width(36.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(palette.label.copy(alpha = 0.18f)),
+                )
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                MusicIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "收起播放页", onClick = { state.closePlayer() })
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("正在播放", color = palette.secondary, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        buildString {
-                            append(song.platform.label)
-                            if (player.resolvedQuality.isNotBlank()) append(" · ").append(player.resolvedQuality)
-                            if (player.resolvedProvider.isNotBlank()) append(" · ").append(player.resolvedProvider)
+                Text(
+                    song.name,
+                    color = palette.label,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    song.artistLine(),
+                    color = palette.secondary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(2.dp))
+                val qualityText = player.resolvedQuality.ifBlank { state.quality.label }
+                val providerText = player.resolvedProvider
+                Text(
+                    "音质 ${qualityText}" + if (providerText.isNotBlank()) " · $providerText" else "",
+                    color = palette.tertiary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                Modifier.fillMaxWidth().padding(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CoverArt(
+                    song.cover,
+                    Modifier
+                        .size(artSize)
+                        .shadow(18.dp, RoundedCornerShape(16.dp), clip = false),
+                    corner = 16.dp,
+                    iconSize = 72.dp,
+                )
+            }
+            Box(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    player.status == PlayerStatus.ERROR -> PlayerStatusPanel(
+                        message = player.errorMessage ?: "播放失败",
+                        isError = true,
+                        onRetry = { player.retry() },
+                        onNext = { player.next() },
+                    )
+                    player.lyrics.isEmpty -> Text(
+                        when {
+                            player.lyricsLoading -> "歌词加载中…"
+                            player.status == PlayerStatus.RESOLVING -> "正在解析音源…"
+                            player.status == PlayerStatus.PREPARING -> "正在缓冲音频…"
+                            else -> "暂无歌词"
                         },
                         color = palette.tertiary,
-                        fontSize = MusicTokens.Tiny,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 14.sp,
                     )
+                    else -> LyricsStage(player.lyrics, player.positionMs)
                 }
-                Spacer(Modifier.width(42.dp))
             }
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
-                        CoverArt(song.cover, Modifier.size(236.dp), corner = 26.dp, iconSize = 72.dp)
-                    }
-                }
-                item {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(song.name, color = palette.label, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            listOf(song.artistLine(), song.album).filter { it.isNotBlank() }.joinToString(" · "),
-                            color = palette.secondary,
-                            fontSize = MusicTokens.Subhead,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (song.vip) MusicTag("VIP", Color(0xFFE6A23C))
-                            if (state.library.isFavorite(song)) MusicTag("已收藏")
-                        }
-                    }
-                }
-                if (player.status == PlayerStatus.ERROR || player.status == PlayerStatus.RESOLVING || player.status == PlayerStatus.PREPARING) {
-                    item {
-                        MusicCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                val hint = when (player.status) {
-                                    PlayerStatus.RESOLVING -> "正在解析音源…"
-                                    PlayerStatus.PREPARING -> "正在缓冲音频…"
-                                    else -> player.errorMessage ?: "播放失败"
-                                }
-                                Text(
-                                    hint,
-                                    color = if (player.status == PlayerStatus.ERROR) Color(0xFFE5534B) else palette.secondary,
-                                    fontSize = MusicTokens.Subhead,
-                                    textAlign = TextAlign.Center,
-                                )
-                                if (player.status == PlayerStatus.ERROR) {
-                                    Spacer(Modifier.height(10.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        MusicPillButton("重试", onClick = { player.retry() }, height = 34.dp)
-                                        MusicPillButton("下一首", onClick = { player.next() }, filled = false, height = 34.dp)
-                                    }
-                                }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp)
+                    .height(26.dp)
+                    .pointerInput(totalMs) {
+                        detectTapGestures { offset ->
+                            if (totalMs > 0L && size.width > 0) {
+                                val ratio = (offset.x / size.width).coerceIn(0f, 1f)
+                                player.seekTo((totalMs * ratio).toLong())
                             }
                         }
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)).background(palette.fillStrong))
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.npAccent),
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 2.dp, bottom = 6.dp)) {
+                Text(formatTime(player.positionMs), color = palette.tertiary, fontSize = 11.sp)
+                Spacer(Modifier.weight(1f))
+                Text(formatTime(totalMs), color = palette.tertiary, fontSize = 11.sp)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerIconControl(
+                    icon = when (player.playMode) {
+                        PlayMode.ORDER, PlayMode.REPEAT_ONE -> Icons.Rounded.Repeat
+                        PlayMode.SHUFFLE -> Icons.Rounded.SwapHoriz
+                    },
+                    description = "播放模式：${player.playMode.label}",
+                    size = 42.dp,
+                    iconSize = 22.dp,
+                    tint = if (player.playMode == PlayMode.ORDER) palette.tertiary else palette.accent,
+                    onClick = { player.cyclePlayMode() },
+                )
+                Spacer(Modifier.width(14.dp))
+                PlayerIconControl(
+                    icon = Icons.Rounded.SkipPrevious,
+                    description = "上一首",
+                    size = 52.dp,
+                    iconSize = 32.dp,
+                    tint = palette.label,
+                    onClick = { player.previous() },
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.size(64.dp).musicClick(pressed = 0.9f) { player.toggle() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (player.isPreparing) {
+                        CircularProgressIndicator(
+                            color = palette.label,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    } else {
+                        Icon(
+                            if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            if (player.isPlaying) "暂停" else "播放",
+                            tint = palette.label,
+                            modifier = Modifier.size(46.dp),
+                        )
                     }
                 }
-                item {
-                    Column(Modifier.fillMaxWidth()) {
-                        Box(
+                Spacer(Modifier.width(10.dp))
+                PlayerIconControl(
+                    icon = Icons.Rounded.SkipNext,
+                    description = "下一首",
+                    size = 52.dp,
+                    iconSize = 32.dp,
+                    tint = palette.label,
+                    onClick = { player.next() },
+                )
+                Spacer(Modifier.width(14.dp))
+                PlayerIconControl(
+                    icon = Icons.Rounded.FormatListBulleted,
+                    description = "播放队列",
+                    size = 42.dp,
+                    iconSize = 22.dp,
+                    tint = if (queueVisible) palette.accent else palette.tertiary,
+                    onClick = onToggleQueue,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            GlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 8.dp)
+                    .height(58.dp),
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceAround,
+                ) {
+                    PlayerToolButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        label = "返回",
+                        tint = palette.secondary,
+                    ) { state.closePlayer() }
+                    PlayerToolButton(
+                        icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        label = if (favorite) "已喜欢" else "喜欢",
+                        tint = if (favorite) palette.accent else palette.secondary,
+                    ) { state.toggleFavorite(song) }
+                    PlayerToolButton(
+                        icon = Icons.Rounded.Refresh,
+                        label = "换源",
+                        tint = palette.secondary,
+                    ) { player.reloadCurrent() }
+                }
+            }
+        }
+        if (queueVisible) {
+            Box(Modifier.fillMaxSize().rowClick { onToggleQueue() })
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp)
+                    .heightIn(max = 440.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(palette.glassMenu)
+                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(18.dp))
+                    .padding(top = 6.dp, bottom = 8.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("播放队列", color = palette.label, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("${player.queue.size} 首", color = palette.secondary, fontSize = 13.sp)
+                }
+                MusicDivider(Modifier.padding(horizontal = 18.dp))
+                LazyColumn(
+                    Modifier.fillMaxWidth().weight(1f, fill = false),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(player.queue.size) { index ->
+                        val item = player.queue[index]
+                        val current = index == player.index
+                        Row(
                             Modifier
                                 .fillMaxWidth()
-                                .height(26.dp)
-                                .pointerInput(player.durationMs) {
-                                    detectTapGestures { offset ->
-                                        if (player.durationMs > 0L && size.width > 0) {
-                                            val ratio = (offset.x / size.width).coerceIn(0f, 1f)
-                                            player.seekTo((player.durationMs * ratio).toLong())
-                                        }
-                                    }
-                                },
-                            contentAlignment = Alignment.CenterStart,
+                                .rowClick { player.playAt(index) }
+                                .clip(RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)).background(palette.fillStrong))
-                            Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(RoundedCornerShape(999.dp)).background(palette.accent))
-                        }
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(formatTime(player.positionMs), color = palette.secondary, fontSize = MusicTokens.Tiny)
-                            Spacer(Modifier.weight(1f))
-                            Text(formatTime(if (player.durationMs > 0L) player.durationMs else song.durationSec * 1000L), color = palette.secondary, fontSize = MusicTokens.Tiny)
-                        }
-                    }
-                }
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .musicClick(pressed = 0.94f) { player.cyclePlayMode() }
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(player.playMode.label, color = palette.secondary, fontSize = MusicTokens.Tiny, fontWeight = FontWeight.SemiBold)
-                        }
-                        MusicIconButton(Icons.Rounded.SkipPrevious, "上一首", onClick = { player.previous() }, size = 46.dp, iconSize = 28.dp, filled = false)
-                        Box(
-                            Modifier
-                                .size(64.dp)
-                                .musicClick(pressed = 0.92f) { player.toggle() }
-                                .clip(CircleShape)
-                                .background(palette.accent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                if (player.isPlaying) "暂停" else "播放",
-                                tint = palette.onAccent,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-                        MusicIconButton(Icons.Rounded.SkipNext, "下一首", onClick = { player.next() }, size = 46.dp, iconSize = 28.dp, filled = false)
-                        MusicIconButton(
-                            icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = if (favorite) "取消收藏" else "收藏",
-                            onClick = { state.toggleFavorite(song) },
-                            size = 40.dp,
-                            iconSize = 21.dp,
-                            tint = if (favorite) palette.accent else palette.secondary,
-                            filled = false,
-                        )
-                    }
-                }
-                item {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MusicPillButton("后退 15s", onClick = { player.seekBy(-15_000L) }, filled = false, height = 34.dp)
-                        Spacer(Modifier.width(10.dp))
-                        MusicPillButton("前进 15s", onClick = { player.seekBy(15_000L) }, filled = false, height = 34.dp)
-                    }
-                }
-                item {
-                    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        SectionHeader("歌词", trailing = {
-                            if (player.lyricsLoading) {
-                                Text("加载中…", color = palette.tertiary, fontSize = MusicTokens.Tiny)
-                            }
-                        })
-                        Spacer(Modifier.height(8.dp))
-                        LyricsPanel(player.lyrics, player.positionMs, player.lyricsLoading)
-                    }
-                }
-                item {
-                    SectionHeader("播放队列 (${player.queue.size})")
-                }
-                items(player.queue.size) { index ->
-                    val item = player.queue[index]
-                    val current = index == player.index
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .rowClick { player.playAt(index) }
-                            .clip(RoundedCornerShape(12.dp))
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (current) {
-                            Icon(Icons.Rounded.MusicNote, null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                        } else {
-                            Text((index + 1).toString(), color = palette.tertiary, fontSize = MusicTokens.Tiny, modifier = Modifier.width(16.dp), textAlign = TextAlign.Center)
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
                             Text(
-                                item.name,
-                                color = if (current) palette.accent else palette.label,
-                                fontSize = MusicTokens.Subhead,
-                                fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                if (current) "♪" else (index + 1).toString(),
+                                color = if (current) palette.accent else palette.tertiary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(24.dp),
                             )
-                            Text(item.artistLine(), color = palette.secondary, fontSize = MusicTokens.Tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    item.name,
+                                    color = if (current) palette.accent else palette.label,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    item.artistLine(),
+                                    color = palette.secondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (item.durationSec > 0) {
+                                Text(formatTime(item.durationSec * 1000L), color = palette.tertiary, fontSize = 11.sp)
+                            }
                         }
-                        Text(formatTime(item.durationSec * 1000L), color = palette.tertiary, fontSize = MusicTokens.Tiny)
                     }
                 }
-                item { Spacer(Modifier.height(16.dp)) }
             }
         }
     }
 }
 
 @Composable
-private fun LyricsPanel(lyrics: Lyrics, positionMs: Long, loading: Boolean) {
+private fun PlayerStatusPanel(
+    message: String,
+    isError: Boolean,
+    onRetry: () -> Unit,
+    onNext: () -> Unit,
+) {
     val palette = musicPalette()
-    if (lyrics.isEmpty) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-            Text(if (loading) "歌词加载中…" else "暂无歌词", color = palette.tertiary, fontSize = MusicTokens.Subhead)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            message,
+            color = if (isError) Color(0xFFE5534B) else palette.secondary,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (isError) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MusicPillButton("重试", onClick = onRetry, height = 34.dp)
+                MusicPillButton("下一首", onClick = onNext, filled = false, height = 34.dp)
+            }
         }
-        return
     }
+}
+
+@Composable
+private fun LyricsStage(lyrics: Lyrics, positionMs: Long) {
+    val palette = musicPalette()
     val current = lyrics.indexAt(positionMs)
     val lines = lyrics.lines
-    val start = (current - 1).coerceAtLeast(0)
-    val end = (current + 2).coerceAtMost(lines.lastIndex)
+    val anchor = if (current < 0) 0 else current
+    val start = (anchor - 1).coerceAtLeast(0)
+    val end = (anchor + 2).coerceAtMost(lines.lastIndex)
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(palette.fill)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         for (i in start..end) {
             val line = lines[i]
@@ -1100,23 +1800,64 @@ private fun LyricsPanel(lyrics: Lyrics, positionMs: Long, loading: Boolean) {
             Text(
                 line.text.ifBlank { "♪" },
                 color = when {
-                    isCurrent -> palette.accent
-                    i < current -> palette.tertiary
-                    else -> palette.secondary
+                    isCurrent -> palette.npLyricOn
+                    i == current - 1 -> palette.secondary
+                    else -> palette.tertiary.copy(alpha = 0.72f)
                 },
-                fontSize = if (isCurrent) 18.sp else MusicTokens.Subhead,
+                fontSize = if (isCurrent) 18.sp else 15.sp,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                 textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(vertical = if (isCurrent) 6.dp else 4.dp),
             )
             if (isCurrent && line.translation.isNotBlank()) {
                 Text(
                     line.translation,
                     color = palette.secondary,
-                    fontSize = MusicTokens.Footnote,
+                    fontSize = 12.sp,
                     textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerIconControl(
+    icon: ImageVector,
+    description: String,
+    size: Dp,
+    iconSize: Dp,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.size(size).musicClick(pressed = 0.9f, onClick = onClick).clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
+private fun PlayerToolButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .musicClick(pressed = 0.92f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }

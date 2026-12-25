@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,23 +62,33 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
     MusicBackdrop(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MusicIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = onBack)
-                Spacer(Modifier.width(10.dp))
-                Text("音乐设置", color = palette.label, fontSize = MusicTokens.Title, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "音乐设置",
+                    color = palette.label,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-1).sp,
+                    maxLines = 1,
+                )
             }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item {
                     SettingsGroup("播放") {
                         Text("音质", color = palette.label, fontSize = MusicTokens.Body, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Quality.entries.forEach { value ->
                                 MusicSelectPill(value.label, state.quality == value, { state.updateQuality(value) })
                             }
@@ -171,7 +180,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                     )
                                     Spacer(Modifier.width(6.dp))
                                 }
-                                Switch(
+                                MusicSwitch(
                                     checked = source.enabled && source.hasScript,
                                     onCheckedChange = { state.updateSourceEnabled(source.id, it) },
                                     enabled = source.hasScript,
@@ -381,6 +390,6 @@ private fun SettingsSwitchRow(
             Text(subtitle, color = palette.secondary, fontSize = MusicTokens.Tiny)
         }
         Spacer(Modifier.width(10.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        MusicSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

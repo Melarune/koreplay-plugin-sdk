@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,8 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -51,82 +52,162 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.github.tvbox.osc.mobile.ext.music.model.Platform
 
-/** 与 webpages 插件同源的精简设计套件：跟随宿主主题，按 iOS 风格重绘列表与按钮。 */
+/**
+ * 音乐插件设计套件：对齐参考网页（iOS / Apple Music 风格）的浅/暗色变量，
+ * 深色判定跟随宿主主题背景（与宿主给出的系统栏图标明暗一致）。
+ */
 @Immutable
 internal data class MusicPalette(
     val dark: Boolean,
-    val card: Color,
+    /** 页面底色（浅 #f3f3f6 / 暗 #000） */
+    val bg: Color,
+    /** 卡片/分组底色（浅 #fafafc / 暗 #1c1c1e） */
+    val bgPure: Color,
+    val surface: Color,
+    val surface2: Color,
     val fill: Color,
+    val fill2: Color,
     val fillStrong: Color,
     val separator: Color,
     val label: Color,
     val secondary: Color,
     val tertiary: Color,
+    /** 品牌粉（--pink #fa2d48） */
     val accent: Color,
     val onAccent: Color,
     val accentSoft: Color,
-    val backdropTop: Color,
-    val backdropBottom: Color,
+    /** 液态玻璃渐变与描边 */
+    val glassTop: Color,
+    val glassBottom: Color,
+    val glassBorder: Color,
+    val glassMenu: Color,
+    /** 播放页底色与歌词高亮 */
+    val npBg: Color,
+    val npAccent: Color,
+    val npLyricOn: Color,
+    // 兼容旧字段
+    val card: Color = bgPure,
+    val backdropTop: Color = bg,
+    val backdropBottom: Color = bg,
 )
+
+private fun rgba(r: Int, g: Int, b: Int, a: Float): Color =
+    Color(red = r / 255f, green = g / 255f, blue = b / 255f, alpha = a)
 
 @Composable
 @ReadOnlyComposable
 internal fun musicPalette(): MusicPalette {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.background.luminance() < 0.4f
-    val base = if (dark) Color.White else Color.Black
-    val accent = scheme.primary
-    return MusicPalette(
-        dark = dark,
-        card = scheme.surface,
-        fill = base.copy(alpha = if (dark) 0.10f else 0.055f),
-        fillStrong = base.copy(alpha = if (dark) 0.20f else 0.10f),
-        separator = base.copy(alpha = if (dark) 0.14f else 0.09f),
-        label = scheme.onSurface,
-        secondary = scheme.onSurface.copy(alpha = 0.62f),
-        tertiary = scheme.onSurface.copy(alpha = 0.38f),
-        accent = accent,
-        onAccent = scheme.onPrimary,
-        accentSoft = accent.copy(alpha = if (dark) 0.22f else 0.12f),
-        backdropTop = if (dark) scheme.background else scheme.background,
-        backdropBottom = if (dark) blend(scheme.background, accent, 0.10f) else blend(scheme.background, accent, 0.06f),
-    )
+    return if (dark) {
+        MusicPalette(
+            dark = true,
+            bg = Color(0xFF000000),
+            bgPure = Color(0xFF1C1C1E),
+            surface = Color(0xFF1C1C1E),
+            surface2 = Color(0xFF2C2C2E),
+            fill = rgba(120, 120, 128, 0.32f),
+            fill2 = rgba(120, 120, 128, 0.24f),
+            fillStrong = rgba(120, 120, 128, 0.42f),
+            separator = rgba(84, 84, 88, 0.65f),
+            label = Color(0xFFF5F5F7),
+            secondary = rgba(235, 235, 245, 0.68f),
+            tertiary = rgba(235, 235, 245, 0.45f),
+            accent = Color(0xFFFA2D48),
+            onAccent = Color.White,
+            accentSoft = rgba(250, 45, 72, 0.22f),
+            glassTop = rgba(44, 44, 46, 0.86f),
+            glassBottom = rgba(28, 28, 30, 0.74f),
+            glassBorder = rgba(255, 255, 255, 0.12f),
+            glassMenu = rgba(44, 44, 46, 0.94f),
+            npBg = Color(0xFF000000),
+            npAccent = Color(0xFFC45A6C),
+            npLyricOn = Color(0xFFC45A6C),
+        )
+    } else {
+        MusicPalette(
+            dark = false,
+            bg = Color(0xFFF3F3F6),
+            bgPure = Color(0xFFFAFAFC),
+            surface = Color(0xFFFAFAFC),
+            surface2 = Color(0xFFEEEEEF),
+            fill = rgba(120, 120, 128, 0.12f),
+            fill2 = rgba(120, 120, 128, 0.08f),
+            fillStrong = rgba(120, 120, 128, 0.20f),
+            separator = rgba(60, 60, 67, 0.18f),
+            label = Color(0xFF1C1C1E),
+            secondary = rgba(60, 60, 67, 0.72f),
+            tertiary = rgba(60, 60, 67, 0.55f),
+            accent = Color(0xFFFA2D48),
+            onAccent = Color.White,
+            accentSoft = rgba(250, 45, 72, 0.12f),
+            glassTop = rgba(255, 255, 255, 0.78f),
+            glassBottom = rgba(255, 255, 255, 0.62f),
+            glassBorder = rgba(255, 255, 255, 0.55f),
+            glassMenu = rgba(255, 255, 255, 0.94f),
+            npBg = Color(0xFFFAFAFC),
+            npAccent = Color(0xFFB83A4E),
+            npLyricOn = Color(0xFFB83A4E),
+        )
+    }
 }
 
-private fun blend(first: Color, second: Color, ratio: Float): Color = Color(
-    red = first.red + (second.red - first.red) * ratio,
-    green = first.green + (second.green - first.green) * ratio,
-    blue = first.blue + (second.blue - first.blue) * ratio,
-    alpha = 1f,
-)
-
 internal object MusicTokens {
-    val CardRadius = 18.dp
-    val FieldRadius = 14.dp
-    val LargeTitle = 22.sp
-    val Title = 17.sp
-    val Body = 15.sp
-    val Subhead = 14.sp
-    val Footnote = 12.sp
+    val CardRadius = 16.dp
+    val FieldRadius = 12.dp
+    val LargeTitle = 24.sp
+    val Title = 22.sp
+    val Body = 17.sp
+    val Subhead = 15.sp
+    val Footnote = 13.sp
     val Tiny = 11.sp
+}
+
+/** 各平台品牌色，用于平台胶囊圆点与封面兜底渐变。 */
+internal fun platformAccent(platform: Platform): Color = when (platform) {
+    Platform.QQ -> Color(0xFF31C27C)
+    Platform.NETEASE -> Color(0xFFEC4141)
+    Platform.KUWO -> Color(0xFFFF6A00)
+    Platform.KUGOU -> Color(0xFF2CA2F9)
+    Platform.MIGU -> Color(0xFFED4141)
+}
+
+/** 平台短名（胶囊/徽标用）。 */
+internal fun platformShort(platform: Platform): String = when (platform) {
+    Platform.QQ -> "QQ"
+    Platform.NETEASE -> "网易"
+    Platform.KUWO -> "酷我"
+    Platform.KUGOU -> "酷狗"
+    Platform.MIGU -> "咪咕"
 }
 
 @Composable
 internal fun MusicBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val palette = musicPalette()
+    Box(modifier = modifier.background(palette.bg), content = content)
+}
+
+/** 液态玻璃容器：上浅下深的半透明渐变 + 0.5dp 高光描边。 */
+@Composable
+internal fun GlassSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(999.dp),
+    border: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val palette = musicPalette()
     Box(
-        modifier = modifier.background(
-            Brush.verticalGradient(
-                0f to palette.backdropTop,
-                0.55f to palette.backdropTop,
-                1f to palette.backdropBottom,
-            ),
-        ),
+        modifier = modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(palette.glassTop, palette.glassBottom)))
+            .then(if (border) Modifier.border(0.5.dp, palette.glassBorder, shape) else Modifier),
         content = content,
     )
 }
@@ -182,7 +263,7 @@ internal fun MusicIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 38.dp,
+    size: Dp = 36.dp,
     iconSize: Dp = 20.dp,
     tint: Color = musicPalette().label,
     filled: Boolean = true,
@@ -230,7 +311,7 @@ internal fun MusicPillButton(
     Row(
         modifier
             .height(height)
-            .musicClick(enabled = enabled, onClick = onClick)
+            .musicClick(enabled = enabled, pressed = 0.95f, onClick = onClick)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .padding(horizontal = 18.dp),
@@ -254,17 +335,17 @@ internal fun MusicSelectPill(
     val palette = musicPalette()
     Box(
         modifier
-            .height(34.dp)
+            .height(32.dp)
             .musicClick(pressed = 0.94f, onClick = onClick)
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accent else palette.fill)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             color = if (selected) palette.onAccent else palette.secondary,
-            fontSize = MusicTokens.Footnote,
+            fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
         )
@@ -274,13 +355,53 @@ internal fun MusicSelectPill(
 @Composable
 internal fun MusicTag(text: String, color: Color? = null) {
     val palette = musicPalette()
+    val tint = color ?: palette.accent
     Box(
         Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background((color ?: palette.accent).copy(alpha = 0.16f))
+            .background(tint.copy(alpha = 0.16f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
-        Text(text, color = color ?: palette.accent, fontSize = MusicTokens.Tiny, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = tint, fontSize = MusicTokens.Tiny, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** iOS 风格开关：宿主 Material3 Switch 默认吃宿主配色，这里统一用品牌粉。 */
+@Composable
+internal fun MusicSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val palette = musicPalette()
+    val offset by animateFloatAsState(
+        if (checked) 1f else 0f,
+        spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "musicSwitch",
+    )
+    val track = when {
+        !enabled -> palette.fill
+        checked -> palette.accent
+        else -> palette.fillStrong
+    }
+    Box(
+        modifier
+            .size(width = 46.dp, height = 28.dp)
+            .musicClick(enabled = enabled, pressed = 0.96f, onClick = { onCheckedChange(!checked) })
+            .clip(RoundedCornerShape(999.dp))
+            .background(track)
+            .padding(2.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .size(24.dp)
+                .graphicsLayer { translationX = offset * 18.dp.toPx() }
+                .shadow(2.dp, CircleShape)
+                .clip(CircleShape)
+                .background(if (enabled) Color.White else Color.White.copy(alpha = 0.7f)),
+        )
     }
 }
 
@@ -293,17 +414,22 @@ internal fun MusicCard(
     Box(
         modifier
             .clip(RoundedCornerShape(MusicTokens.CardRadius))
-            .background(palette.fill)
-            .border(1.dp, palette.separator, RoundedCornerShape(MusicTokens.CardRadius))
-            .padding(14.dp),
+            .background(palette.bgPure)
+            .border(0.5.dp, palette.separator.copy(alpha = 0.35f), RoundedCornerShape(MusicTokens.CardRadius))
+            .padding(15.dp),
     ) {
         content()
     }
 }
 
 @Composable
-internal fun MusicDivider(modifier: Modifier = Modifier, start: Dp = 0.dp) {
-    Box(modifier.fillMaxWidth().padding(start = start).height(0.6.dp).background(musicPalette().separator))
+internal fun MusicDivider(modifier: Modifier = Modifier, start: Dp = 0.dp, end: Dp = 0.dp) {    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(start = start, end = end)
+            .height(0.5.dp)
+            .background(musicPalette().separator),
+    )
 }
 
 @Composable
@@ -317,7 +443,7 @@ internal fun CoverArt(
     Box(
         modifier
             .clip(RoundedCornerShape(corner))
-            .background(palette.fill),
+            .background(palette.surface2),
         contentAlignment = Alignment.Center,
     ) {
         if (url.isNotBlank()) {
@@ -351,12 +477,12 @@ internal fun MusicLabeledField(
     isError: Boolean = false,
 ) {
     val palette = musicPalette()
-    val borderColor = if (isError) Color(0xFFFF3B30).copy(alpha = 0.55f) else palette.separator
+    val borderColor = if (isError) Color(0xFFFF3B30).copy(alpha = 0.55f) else Color.Transparent
     Column(modifier.fillMaxWidth()) {
         Text(
             label,
             color = if (isError) Color(0xFFFF3B30) else palette.secondary,
-            fontSize = MusicTokens.Footnote,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
@@ -366,7 +492,7 @@ internal fun MusicLabeledField(
                 .clip(RoundedCornerShape(MusicTokens.FieldRadius))
                 .background(palette.fill)
                 .border(1.dp, borderColor, RoundedCornerShape(MusicTokens.FieldRadius))
-                .padding(horizontal = 13.dp, vertical = 11.dp),
+                .padding(horizontal = 13.dp, vertical = 12.dp),
         ) {
             BasicTextField(
                 value = value,
@@ -374,13 +500,13 @@ internal fun MusicLabeledField(
                 singleLine = singleLine,
                 minLines = minLines,
                 maxLines = maxLines,
-                textStyle = TextStyle(color = palette.label, fontSize = MusicTokens.Body),
+                textStyle = TextStyle(color = palette.label, fontSize = 15.sp),
                 cursorBrush = SolidColor(palette.accent),
                 modifier = Modifier.fillMaxWidth(),
                 decorationBox = { inner ->
                     Box {
                         if (value.isEmpty()) {
-                            Text(placeholder, color = palette.tertiary, fontSize = MusicTokens.Body)
+                            Text(placeholder, color = palette.tertiary, fontSize = 15.sp)
                         }
                         inner()
                     }
@@ -393,8 +519,14 @@ internal fun MusicLabeledField(
 @Composable
 internal fun EmptyHint(text: String, modifier: Modifier = Modifier) {
     val palette = musicPalette()
-    Box(modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = palette.tertiary, fontSize = MusicTokens.Subhead, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Box(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 36.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            color = palette.tertiary,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -405,7 +537,14 @@ internal fun SectionHeader(title: String, modifier: Modifier = Modifier, trailin
         modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = palette.label, fontSize = MusicTokens.Title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(
+            title,
+            color = palette.label,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.4).sp,
+            modifier = Modifier.weight(1f),
+        )
         if (trailing != null) trailing()
     }
 }
