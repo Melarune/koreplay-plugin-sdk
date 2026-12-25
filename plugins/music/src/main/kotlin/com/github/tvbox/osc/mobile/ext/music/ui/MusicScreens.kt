@@ -1660,22 +1660,24 @@ private fun PlayerOverlay(state: MusicAppState, queueVisible: Boolean, onToggleQ
                 Row(
                     Modifier.fillMaxSize().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceAround,
                 ) {
                     PlayerToolButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
                         label = "返回",
                         tint = palette.secondary,
+                        modifier = Modifier.weight(1f),
                     ) { state.closePlayer() }
                     PlayerToolButton(
                         icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         label = if (favorite) "已喜欢" else "喜欢",
                         tint = if (favorite) palette.accent else palette.secondary,
+                        modifier = Modifier.weight(1f),
                     ) { state.toggleFavorite(song) }
                     PlayerToolButton(
                         icon = Icons.Rounded.Refresh,
                         label = "换源",
                         tint = palette.secondary,
+                        modifier = Modifier.weight(1f),
                     ) { player.reloadCurrent() }
                 }
             }
@@ -1847,10 +1849,11 @@ private fun PlayerToolButton(
     icon: ImageVector,
     label: String,
     tint: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Column(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(12.dp))
             .musicClick(pressed = 0.92f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 5.dp),
