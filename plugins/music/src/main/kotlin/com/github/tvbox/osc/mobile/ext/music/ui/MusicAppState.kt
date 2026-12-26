@@ -258,6 +258,12 @@ internal class MusicAppState(context: Context) {
         message = text
     }
 
+    /** 切换播放模式（列表循环 / 单曲循环 / 随机播放）并在播放页弹出提示。 */
+    fun cyclePlayMode() {
+        val mode = player.cyclePlayMode()
+        message = "已切换为${mode.label}"
+    }
+
     // ---------------------------------------------------------------- 导航
 
     fun selectSection(target: MusicSection) {

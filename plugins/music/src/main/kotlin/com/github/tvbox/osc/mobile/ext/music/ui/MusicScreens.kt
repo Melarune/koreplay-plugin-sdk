@@ -66,7 +66,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
@@ -214,15 +213,6 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
             if (hasMini) MiniPlayerCapsule(state)
             DockTabBar(state, onOpenSettings)
         }
-        state.message?.let { text ->
-            MusicToast(
-                text = text,
-                onDismiss = { state.consumeMessage() },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 24.dp, end = 24.dp, bottom = contentBottom),
-            )
-        }
         if (state.detail != null) {
             DetailOverlay(state)
         }
@@ -250,6 +240,20 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
         if (state.sourcePickerVisible) SourcePanel(state) { state.closeSourcePicker() }
         state.downloadPickerSong?.let { target ->
             DownloadQualityPanel(state, target) { state.closeDownloadPicker() }
+        }
+        // 提示浮层放在最上层，保证播放页全屏覆盖时切换模式/换源等提示仍可见
+        state.message?.let { text ->
+            MusicToast(
+                text = text,
+                onDismiss = { state.consumeMessage() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        start = 24.dp,
+                        end = 24.dp,
+                        bottom = if (state.showPlayer) systemBottom + 84.dp else contentBottom,
+                    ),
+            )
         }
     }
 }
@@ -1945,14 +1949,15 @@ private fun PlayerOverlay(
             ) {
                 PlayerIconControl(
                     icon = when (player.playMode) {
-                        PlayMode.ORDER, PlayMode.REPEAT_ONE -> Icons.Rounded.Repeat
-                        PlayMode.SHUFFLE -> Icons.Rounded.SwapHoriz
+                        PlayMode.ORDER -> PlayModeIcons.Repeat
+                        PlayMode.REPEAT_ONE -> PlayModeIcons.RepeatOne
+                        PlayMode.SHUFFLE -> PlayModeIcons.Shuffle
                     },
                     description = "播放模式：${player.playMode.label}",
                     size = 42.dp,
-                    iconSize = 22.dp,
-                    tint = if (player.playMode == PlayMode.ORDER) palette.tertiary else palette.accent,
-                    onClick = { player.cyclePlayMode() },
+                    iconSize = 23.dp,
+                    tint = palette.accent,
+                    onClick = { state.cyclePlayMode() },
                 )
                 Spacer(Modifier.width(14.dp))
                 PlayerIconControl(

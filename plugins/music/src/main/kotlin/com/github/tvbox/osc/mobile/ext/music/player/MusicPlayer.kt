@@ -46,7 +46,7 @@ internal enum class PlayerStatus {
 }
 
 internal enum class PlayMode(val label: String) {
-    ORDER("列表顺序"),
+    ORDER("列表循环"),
     REPEAT_ONE("单曲循环"),
     SHUFFLE("随机播放");
 
@@ -232,16 +232,14 @@ internal class MusicPlayer(
         resumeInternal()
     }
 
-    fun next(auto: Boolean = false) {
+    fun next() {
         if (queue.isEmpty()) return
         val nextIndex = when (playMode) {
             PlayMode.SHUFFLE -> randomIndex()
-            else -> {
-                val candidate = index + 1
-                if (candidate <= queue.lastIndex) candidate else if (auto && playMode == PlayMode.ORDER) -1 else 0
-            }
+            // 列表循环：最后一首播完后回到队列首曲
+            else -> if (index + 1 <= queue.lastIndex) index + 1 else 0
         }
-        if (nextIndex >= 0) loadAndPlay(nextIndex) else finishQueue()
+        loadAndPlay(nextIndex)
     }
 
     fun previous() {
@@ -266,8 +264,10 @@ internal class MusicPlayer(
         seekTo(positionMs + deltaMs)
     }
 
-    fun cyclePlayMode() {
+    /** 切换播放模式并返回切换后的模式（供界面提示使用）。 */
+    fun cyclePlayMode(): PlayMode {
         playMode = playMode.next()
+        return playMode
     }
 
     fun retry() {
@@ -643,7 +643,7 @@ internal class MusicPlayer(
                     loadAndPlay(index)
                 }
             }
-            else -> next(auto = true)
+            else -> next()
         }
     }
 

@@ -1,8 +1,8 @@
 {
   "pluginId": "music",
-  "pluginVersion": "1.5.0",
+  "pluginVersion": "1.5.1",
   "title": "音乐",
-  "description": "聚合 QQ、酷我、网易云、酷狗、咪咕音乐的原生播放器：搜索、榜单、频道与歌单、歌词、后台播放与锁屏控制；iOS / Apple Music 风格界面；内置 7 个默认音源并支持音源管理（开关、编辑、测试、上移、在线/本地导入 LX 脚本），支持手动换源、按音质下载至公共 /Download/Music 目录。",
+  "description": "聚合 QQ、酷我、网易云、酷狗、咪咕音乐的原生播放器：搜索、榜单、频道与歌单、歌词、后台播放与锁屏控制；iOS / Apple Music 风格界面；内置 7 个默认音源并支持音源管理（开关、编辑、测试、上移、在线/本地导入 LX 脚本），支持手动换源、按音质下载至公共 /Download/Music 目录；支持列表循环/单曲循环/随机播放切换与提示。",
   "requires": [
     "ui",
     "quickjs"
