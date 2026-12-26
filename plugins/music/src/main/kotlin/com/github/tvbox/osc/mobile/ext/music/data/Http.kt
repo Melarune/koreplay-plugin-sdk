@@ -133,6 +133,55 @@ internal object Http {
         }
     }
 
+    /** 流式下载音频到目标文件。返回是否成功；取消或响应非音频时删除半成品。 */
+    fun downloadToFile(
+        url: String,
+        target: java.io.File,
+        onProgress: (bytes: Long, total: Long?) -> Unit,
+        shouldCancel: () -> Boolean,
+        timeoutSec: Int = 30,
+    ): Boolean {
+        val timeout = timeoutSec.coerceIn(5, 120).toLong() * 1000L
+        val partial = java.io.File(target.parentFile, target.name + ".part")
+        try {
+            val request = Request.Builder().url(url).header("User-Agent", UA).get().build()
+            client(timeout, true).newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return false
+                val type = response.header("Content-Type").orEmpty().lowercase()
+                if (type.startsWith("text/") || type.contains("json") || type.contains("html")) return false
+                val body = response.body() ?: return false
+                val total = body.contentLength().takeIf { it > 0L }
+                var written = 0L
+                var lastReport = 0L
+                body.byteStream().use { input ->
+                    java.io.FileOutputStream(partial).use { output ->
+                        val chunk = ByteArray(8 * 1024)
+                        while (true) {
+                            if (shouldCancel()) return false
+                            val read = input.read(chunk)
+                            if (read <= 0) break
+                            output.write(chunk, 0, read)
+                            written += read
+                            if (written - lastReport >= 64 * 1024L) {
+                                lastReport = written
+                                onProgress(written, total)
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                if (shouldCancel() || written <= 0L) return false
+                onProgress(written, total)
+                if (!partial.renameTo(target)) return false
+                return true
+            }
+        } catch (_: Throwable) {
+            return false
+        } finally {
+            if (partial.exists()) runCatching { partial.delete() }
+        }
+    }
+
     /** 下载二进制内容（封面海报等），失败返回 null；不抛异常以免阻塞海报墙绘制。 */
     fun getBytes(url: String, headers: Map<String, String> = emptyMap(), timeoutSec: Int = 10): ByteArray? {
         if (url.isBlank()) return null

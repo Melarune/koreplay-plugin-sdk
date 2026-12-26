@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
+import com.github.tvbox.osc.mobile.ext.music.store.DownloadItem
+import com.github.tvbox.osc.mobile.ext.music.store.DownloadStatus
 
 /** 设置页（同时作为设置 → 其他 → 音乐的独立 ExtensionPage）。 */
 @Composable
@@ -184,9 +186,29 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                         maxLines = if (statusFailed) 4 else 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    val probe = state.sourceProbes[source.id]
+                                    if (probe != null) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            probe.displayText,
+                                            color = if (probe.ok) palette.accent else Color(0xFFE5534B),
+                                            fontSize = MusicTokens.Tiny,
+                                            lineHeight = 15.sp,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(8.dp))
+                                MusicPillButton(
+                                    text = if (source.id in state.sourceProbing) "检测中…" else "检测",
+                                    onClick = { state.probeSource(source.id) },
+                                    filled = false,
+                                    enabled = source.id !in state.sourceProbing,
+                                    height = 28.dp,
+                                )
                                 if (source.custom) {
+                                    Spacer(Modifier.width(6.dp))
                                     MusicPillButton(
                                         text = "移除",
                                         onClick = { state.removeImportedScript(source.id) },
@@ -194,8 +216,8 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                                         enabled = !state.lxImportBusy,
                                         height = 28.dp,
                                     )
-                                    Spacer(Modifier.width(6.dp))
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 MusicSwitch(
                                     checked = source.enabled && source.hasScript,
                                     onCheckedChange = { state.updateSourceEnabled(source.id, it) },
@@ -325,6 +347,44 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                             )
                             Spacer(Modifier.width(10.dp))
                             Text("每次导入都会新增一个独立音源", color = palette.tertiary, fontSize = MusicTokens.Tiny)
+                        }
+                    }
+                }
+
+                item {
+                    SettingsGroup("下载管理") {
+                        val dir = remember { state.downloadDir() }
+                        Text(
+                            "下载目录：$dir",
+                            color = palette.label,
+                            fontSize = MusicTokens.Footnote,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "按当前音质「${state.quality.label}」从已启用音源逐个尝试取链下载；文件保存在应用外部私有目录，可在文件管理器中查看。",
+                            color = palette.secondary,
+                            fontSize = MusicTokens.Tiny,
+                            lineHeight = 16.sp,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        if (state.downloads.isEmpty()) {
+                            Text(
+                                "暂无下载任务：在歌曲行或播放页点击「下载」即可开始。",
+                                color = palette.tertiary,
+                                fontSize = MusicTokens.Tiny,
+                            )
+                        } else {
+                            state.downloads.take(12).forEachIndexed { index, item ->
+                                DownloadTaskRow(
+                                    item = item,
+                                    onCancel = { state.cancelDownload(item.key) },
+                                    onRetry = { state.downloadSong(item.song) },
+                                )
+                                if (index != minOf(state.downloads.size, 12) - 1) MusicDivider()
+                            }
                         }
                     }
                 }
@@ -471,4 +531,74 @@ private fun SettingsSwitchRow(
         Spacer(Modifier.width(10.dp))
         MusicSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+@Composable
+private fun DownloadTaskRow(
+    item: DownloadItem,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val palette = musicPalette()
+    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    color = palette.label,
+                    fontSize = MusicTokens.Footnote,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    downloadStatusText(item),
+                    color = if (item.status == DownloadStatus.FAILED) Color(0xFFE5534B) else palette.secondary,
+                    fontSize = MusicTokens.Tiny,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            if (item.status == DownloadStatus.RESOLVING || item.status == DownloadStatus.DOWNLOADING) {
+                MusicPillButton("取消", onClick = onCancel, filled = false, height = 26.dp)
+            } else if (item.status == DownloadStatus.FAILED || item.status == DownloadStatus.CANCELLED) {
+                MusicPillButton("重试", onClick = onRetry, filled = false, height = 26.dp)
+            }
+        }
+        if (item.status == DownloadStatus.DOWNLOADING) {
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(palette.tertiary.copy(alpha = 0.25f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(item.progress.coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(palette.accent),
+                )
+            }
+        }
+    }
+}
+
+private fun downloadStatusText(item: DownloadItem): String = when (item.status) {
+    DownloadStatus.RESOLVING -> "正在从音源取链…"
+    DownloadStatus.DOWNLOADING -> "下载中 ${(item.progress * 100).toInt()}% · ${item.error.ifBlank { item.qualityLabel }}"
+    DownloadStatus.DONE -> "已完成 · ${item.qualityLabel} · ${formatBytes(item.bytes)} · ${item.path}"
+    DownloadStatus.FAILED -> "失败 · ${item.error}"
+    DownloadStatus.CANCELLED -> "已取消"
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format("%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
 }

@@ -23,7 +23,10 @@ import com.github.tvbox.osc.mobile.ext.music.model.RankDetail
 import com.github.tvbox.osc.mobile.ext.music.model.Song
 import com.github.tvbox.osc.mobile.ext.music.model.UrlSourceKind
 import com.github.tvbox.osc.mobile.ext.music.player.MusicPlayer
+import com.github.tvbox.osc.mobile.ext.music.resolver.SourceProbeResult
+import com.github.tvbox.osc.mobile.ext.music.store.DownloadItem
 import com.github.tvbox.osc.mobile.ext.music.store.LibraryStore
+import com.github.tvbox.osc.mobile.ext.music.store.MusicDownloader
 import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +115,7 @@ internal class MusicAppState(context: Context) {
     val player = MusicPlayer(appContext, settings, repository, library)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
+    val downloader = MusicDownloader(appContext, repository, scope) { list -> main.post { downloads = list } }
 
     // ---------------------------------------------------------------- 全局
 
@@ -221,6 +225,14 @@ internal class MusicAppState(context: Context) {
     var lxErrors by mutableStateOf<List<String>>(emptyList())
         private set
     var lxImportBusy by mutableStateOf(false)
+        private set
+    /** 每个音源的最近一次单独检测结果（设置页「检测」按钮写入）。 */
+    var sourceProbes by mutableStateOf<Map<String, SourceProbeResult>>(emptyMap())
+        private set
+    var sourceProbing by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** 下载任务列表（按时间倒序，含进行中与已完成）。 */
+    var downloads by mutableStateOf<List<DownloadItem>>(emptyList())
         private set
 
     init {
@@ -746,6 +758,35 @@ internal class MusicAppState(context: Context) {
         BuiltinUrlSources.find(sourceId)?.name
             ?: settings.importedScripts().firstOrNull { it.id == sourceId }?.displayName()
             ?: sourceId
+
+    /** 设置页单独检测一个音源：用当前歌曲或实时搜索的公开曲目单独取链并探测直链。 */
+    fun probeSource(sourceId: String) {
+        if (sourceId in sourceProbing) return
+        sourceProbing = sourceProbing + sourceId
+        scope.launch {
+            val result = runCatching { repository.probeSource(sourceId, player.currentSong) }
+                .getOrElse { SourceProbeResult(sourceId, sourceName(sourceId), false, 0L, message = it.message ?: "检测异常") }
+            main.post {
+                sourceProbing = sourceProbing - sourceId
+                sourceProbes = sourceProbes + (sourceId to result)
+                message = "${result.sourceName}：${result.displayText}"
+                refreshSettings()
+            }
+        }
+    }
+
+    /** 按当前音质下载一首歌；取链与下载均在后台进行，进度与结果在设置页「下载管理」展示。 */
+    fun downloadSong(song: Song) {
+        downloader.download(song, quality)
+        message = "开始下载「${song.name}」（${quality.label}）"
+    }
+
+    fun cancelDownload(key: String) {
+        downloader.cancel(key)
+        message = "已取消下载"
+    }
+
+    fun downloadDir(): String = downloader.downloadDir()
 
     fun updateWyOfficial(enabled: Boolean) {
         settings.wyOfficial = enabled

@@ -52,7 +52,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -111,6 +113,7 @@ import com.github.tvbox.osc.mobile.ext.music.model.Rank
 import com.github.tvbox.osc.mobile.ext.music.model.Song
 import com.github.tvbox.osc.mobile.ext.music.player.PlayMode
 import com.github.tvbox.osc.mobile.ext.music.player.PlayerStatus
+import com.github.tvbox.osc.mobile.ext.music.store.DownloadStatus
 import kotlinx.coroutines.delay
 
 @Composable
@@ -1074,6 +1077,8 @@ private fun SearchSection(state: MusicAppState, bottomInset: Dp) {
                                 favorite = state.favorites.any { it.stableKey == song.stableKey },
                                 onClick = { state.playSong(song, state.searchSongs) },
                                 onFavorite = { state.toggleFavorite(song) },
+                                onDownload = { state.downloadSong(song) },
+                                downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                             )
                         }
                     } else {
@@ -1233,6 +1238,8 @@ private fun LibrarySection(state: MusicAppState, onOpenSettings: () -> Unit, bot
                         favorite = true,
                         onClick = { state.playSong(song, state.favorites) },
                         onFavorite = { state.toggleFavorite(song) },
+                        onDownload = { state.downloadSong(song) },
+                        downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                     )
                 }
             }
@@ -1284,6 +1291,8 @@ private fun LibrarySection(state: MusicAppState, onOpenSettings: () -> Unit, bot
                         favorite = state.favorites.any { it.stableKey == song.stableKey },
                         onClick = { state.playSong(song, history) },
                         onFavorite = { state.toggleFavorite(song) },
+                        onDownload = { state.downloadSong(song) },
+                        downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                     )
                 }
             }
@@ -1355,6 +1364,8 @@ internal fun SongRow(
     favorite: Boolean,
     onClick: () -> Unit,
     onFavorite: () -> Unit,
+    onDownload: () -> Unit,
+    downloadState: DownloadStatus? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = musicPalette()
@@ -1410,6 +1421,21 @@ internal fun SongRow(
             Spacer(Modifier.width(8.dp))
             Text(formatTime(song.durationSec * 1000L), color = palette.tertiary, fontSize = 11.sp)
         }
+        val downloadTint = when (downloadState) {
+            DownloadStatus.DONE -> Color(0xFF4CAF50)
+            DownloadStatus.FAILED -> Color(0xFFE5534B)
+            DownloadStatus.RESOLVING, DownloadStatus.DOWNLOADING -> palette.accent
+            else -> palette.tertiary
+        }
+        MusicIconButton(
+            icon = if (downloadState == DownloadStatus.DONE) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
+            contentDescription = "下载",
+            onClick = onDownload,
+            size = 34.dp,
+            iconSize = 18.dp,
+            tint = downloadTint,
+            filled = false,
+        )
         MusicIconButton(
             icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             contentDescription = if (favorite) "取消收藏" else "收藏",
@@ -1736,6 +1762,8 @@ private fun DetailOverlay(state: MusicAppState) {
                             favorite = state.favorites.any { it.stableKey == song.stableKey },
                             onClick = { state.playDetailFrom(index) },
                             onFavorite = { state.toggleFavorite(song) },
+                            onDownload = { state.downloadSong(song) },
+                            downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                             modifier = Modifier.padding(horizontal = 14.dp),
                         )
                     }
@@ -1761,6 +1789,7 @@ private fun PlayerOverlay(
     val player = state.player
     val song = player.currentSong ?: return
     val favorite = state.favorites.any { it.stableKey == song.stableKey }
+    val downloadStatus = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status
     val fraction = if (player.durationMs > 0L) (player.positionMs.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f
     val context = LocalContext.current
     val screenWidth = context.resources.configuration.screenWidthDp.dp
@@ -2014,6 +2043,12 @@ private fun PlayerOverlay(
                         tint = palette.secondary,
                         modifier = Modifier.weight(1f),
                     ) { player.reloadCurrent() }
+                    PlayerToolButton(
+                        icon = if (downloadStatus == DownloadStatus.DONE) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
+                        label = if (downloadStatus == DownloadStatus.DONE) "已下载" else "下载",
+                        tint = if (downloadStatus == DownloadStatus.DONE) Color(0xFF4CAF50) else palette.secondary,
+                        modifier = Modifier.weight(1f),
+                    ) { state.downloadSong(song) }
                 }
             }
         }

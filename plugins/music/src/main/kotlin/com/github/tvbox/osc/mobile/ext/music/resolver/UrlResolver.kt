@@ -128,38 +128,41 @@ internal class UrlResolver(
         config.sources.forEach { def ->
             if (def.id !in config.enabledSources) return@forEach
             if (!def.supports(platform)) return@forEach
-            if (def.id == BuiltinUrlSources.NIANXIN) {
-                list += NianxinProvider()
-            } else {
-                lxFetcherLookup(def.id)?.let { list += LxProvider(def.name, platform, it) }
-            }
+            buildSourceProvider(def.id, def.name, platform, config)?.let { list += it }
         }
 
         // 2. 内置直连兜底（高级取链配置可改地址/密钥，也可整体关闭），与音源并行参与竞速
-        if (config.directEnabled) {
-            val hyw = HywProvider(config.hywApi, config.hywKey)
-            when (platform) {
-                Platform.QQ -> {
-                    list += hyw
-                    list += VkeysProvider(config.vkeysApi)
-                    list += CyapiProvider(config.cyapiApi)
-                }
-                Platform.KUWO -> {
-                    list += KuwoMobiProvider(config.kwMobiApi)
-                    list += hyw
-                }
-                Platform.NETEASE -> {
-                    if (config.wyOfficial) list += NeteaseOfficialProvider()
-                }
-                Platform.KUGOU -> {
-                    list += hyw
-                }
-                Platform.MIGU -> {
-                    list += MiguOfficialProvider()
-                }
-            }
-        }
+        list += directProviders(platform, config)
         return list
+    }
+
+    /** 构造单个可开关音源的取链器，供设置页「单独检测该音源」复用。 */
+    fun sourceProvider(sourceId: String, platform: Platform, config: ResolverConfig): AudioProvider? {
+        val def = config.sources.firstOrNull { it.id == sourceId } ?: return null
+        if (!def.supports(platform)) return null
+        return buildSourceProvider(def.id, def.name, platform, config)
+    }
+
+    private fun buildSourceProvider(
+        sourceId: String,
+        name: String,
+        platform: Platform,
+        config: ResolverConfig,
+    ): AudioProvider? = when {
+        sourceId == BuiltinUrlSources.NIANXIN -> NianxinProvider()
+        else -> lxFetcherLookup(sourceId)?.let { LxProvider(name, platform, it) }
+    }
+
+    private fun directProviders(platform: Platform, config: ResolverConfig): List<AudioProvider> {
+        if (!config.directEnabled) return emptyList()
+        val hyw = HywProvider(config.hywApi, config.hywKey)
+        return when (platform) {
+            Platform.QQ -> listOf(hyw, VkeysProvider(config.vkeysApi), CyapiProvider(config.cyapiApi))
+            Platform.KUWO -> listOf(KuwoMobiProvider(config.kwMobiApi), hyw)
+            Platform.NETEASE -> if (config.wyOfficial) listOf(NeteaseOfficialProvider()) else emptyList()
+            Platform.KUGOU -> listOf(hyw)
+            Platform.MIGU -> listOf(MiguOfficialProvider())
+        }
     }
 }
 

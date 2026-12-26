@@ -4,8 +4,8 @@ JingPlay 的原生音乐播放器插件：聚合 QQ 音乐、酷我音乐、网�
 
 - 入口：底部导航「音乐」（`music.tab`，order 55）；设置 → 其他 →「音乐」（`music.page.settings`）。
 - 依赖：`ui`、`quickjs`（宿主自带 QuickJS 运行环境，用于执行 LX 音源脚本）。
-- 权限：复用宿主 `INTERNET`、`FOREGROUND_SERVICE` 等既有权限，插件不新增 Manifest 组件；自定义 LX 脚本通过系统文件选择器读取，不申请存储权限。
-- 界面：底部导航由宿主提供，插件内不再绘制第二套底栏；「首页 / 搜索 / 我的」通过顶部分段切换，内容底部按宿主悬浮导航高度自动让位。
+- 权限：复用宿主 `INTERNET`、`FOREGROUND_SERVICE` 等既有权限，插件不新增 Manifest 组件与系统权限；自定义 LX 脚本通过系统文件选择器读取，下载文件写入应用外部私有目录，均无需存储权限。
+- 界面：全屏沉浸式展示，进入时通过反射隐藏宿主底部导航栏（宿主不支持时自动退回按 `bottomPadding` 让位）；插件内自带胶囊底栏，「首页 / 搜索 / 我的」通过底部分段切换。
 
 ## 目录
 
@@ -48,7 +48,7 @@ JingPlay 的原生音乐播放器插件：聚合 QQ 音乐、酷我音乐、网�
 
 ## LX 音源脚本
 
-`lx/LxRuntime.kt` 通过宿主 `quickjs` 提供者执行洛雪音乐规范脚本：`globalThis.lx` 提供 `EVENT_NAMES`、`on`、`send`、`request`（同步桥接 OkHttp，含 302 跟随与超时控制）、`utils.crypto.md5`、`utils.buffer` 等；`currentScriptInfo` 会完整传入脚本头部的 `@name/@version/@author/@description/@homepage` 与源码 `rawScript`。
+`lx/LxRuntime.kt` 通过宿主 `quickjs` 提供者执行洛雪音乐规范脚本：`globalThis.lx` 提供 `EVENT_NAMES`、`on`、`send`、`request`（异步排队执行，由 `__jlx.tick()` 驱动，桥接 OkHttp 含 302 跟随与超时控制）、`utils.crypto.md5`、`utils.buffer` 等；`currentScriptInfo` 会完整传入脚本头部的 `@name/@version/@author/@description/@homepage` 与源码 `rawScript`。
 
 - **多音源与默认启用**：淡月疏星、雾隐青山、星河入梦 3 个内置 LX 脚本与松间听雨 API 音源默认全部启用；关闭某个音源会立即释放其 QuickJS 运行时，下次取链不再尝试。
 - **按需初始化**：星海、沉音脚本初始化时会异步探测线路/换取令牌后再发送 `inited`，运行时会在初始化阶段驱动定时器与 Promise 微任务直至就绪或超时。
@@ -57,6 +57,11 @@ JingPlay 的原生音乐播放器插件：聚合 QQ 音乐、酷我音乐、网�
 
 1. `PANEL_REPORT_URL` 置空，关闭统计上报、用户 ID 上报与面板检查；
 2. 跳过初始化阶段的公网 IP 查询。
+
+## 音源检测与下载
+
+- **单音源检测**：设置 → 音乐 → 音源管理，每个音源行右侧都有「检测」按钮。点击后优先用当前播放歌曲（该音源支持其平台时），否则从支持平台实时搜索一首公开曲目，只调用该音源单独取链并用 `Range: bytes=0-1` 探测直链可用性；结果行显示「检测通过 / 失败 · 音源名 · 耗时 · 测试曲目」，关闭状态的音源也可检测（不会修改开关配置）。
+- **下载**：歌曲行右侧与播放页工具栏均有「下载」按钮，按当前设定音质从已启用音源逐个尝试取链，流式写入应用外部私有 `Music/JingPlay/` 目录（`ContextCompat.getExternalFilesDirs`，Android 10+ 与低版本均无需额外权限），标准/高品质为 `.mp3`，无损及以上为 `.flac`，同名自动加序号。设置页「下载管理」展示下载目录、实时进度、取消与失败重试；已下载歌曲在列表与播放页显示绿色对勾。下载期间不阻塞播放，取消时删除 `.part` 半成品。
 
 ## 已知边界
 

@@ -6,11 +6,14 @@ import com.github.tvbox.osc.mobile.ext.music.model.MusicSource
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Playlist
 import com.github.tvbox.osc.mobile.ext.music.model.PlaylistDetail
+import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.model.Rank
 import com.github.tvbox.osc.mobile.ext.music.model.RankDetail
 import com.github.tvbox.osc.mobile.ext.music.model.ResolvedAudio
 import com.github.tvbox.osc.mobile.ext.music.model.Song
 import com.github.tvbox.osc.mobile.ext.music.resolver.ResolveSession
+import com.github.tvbox.osc.mobile.ext.music.resolver.SourceProbe
+import com.github.tvbox.osc.mobile.ext.music.resolver.SourceProbeResult
 import com.github.tvbox.osc.mobile.ext.music.resolver.UrlResolver
 import com.github.tvbox.osc.mobile.ext.music.store.MusicSettings
 import kotlinx.coroutines.CoroutineScope
@@ -55,9 +58,26 @@ internal class MusicRepository(
 
     suspend fun resolve(song: Song): ResolvedAudio = resolver.resolve(song, settings.quality)
 
-    /** 打开多源并行取链的候选流，供播放器逐个尝试（首个地址不可用时自动换下一个）。 */
+    /** 打开多源并行取链的候选流，供播放器与下载器逐个尝试（首个地址不可用时自动换下一个）。 */
     fun openCandidates(song: Song, scope: CoroutineScope): ResolveSession =
-        resolver.openCandidates(song, settings.quality, scope)
+        openCandidates(song, settings.quality, scope)
+
+    fun openCandidates(song: Song, quality: Quality, scope: CoroutineScope): ResolveSession =
+        resolver.openCandidates(song, quality, scope)
+
+    /** 设置页单独检测某个音源是否有效（不影响当前播放与既有配置）。 */
+    suspend fun probeSource(sourceId: String, currentSong: Song?): SourceProbeResult {
+        val name = settings.sourceDefs().firstOrNull { it.id == sourceId }?.name ?: sourceId
+        return SourceProbe.probe(
+            sourceId = sourceId,
+            sourceName = name,
+            config = settings.resolverConfig(),
+            resolver = resolver,
+            sourceLookup = { source(it) },
+            currentSong = currentSong,
+            quality = settings.quality,
+        )
+    }
 
     fun providerNames(platform: Platform): List<String> = resolver.providerNames(platform)
 
