@@ -7,6 +7,8 @@ import com.github.tvbox.osc.mobile.ext.music.model.BuiltinUrlSources
 import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.model.UrlSourceDef
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 
 /** 取链所需的配置快照，由设置页写入，可单独在单测中构造。 */
 internal data class ResolverConfig(
@@ -18,10 +20,16 @@ internal data class ResolverConfig(
     val wyOfficial: Boolean = true,
     /** 是否启用内置直连兜底（HYW / vkeys / 收集聚合 / 酷我官方 / 网易官方 / 咪咕官方）；默认关闭。 */
     val directEnabled: Boolean = false,
-    /** 当前启用的音源 id 集合（内置 4 源 + 导入脚本），默认四个内置音源全部启用。 */
+    /** 当前启用的音源 id 集合（内置 7 源 + 导入脚本），默认全部内置音源启用。 */
     val enabledSources: Set<String> = BuiltinUrlSources.defaultEnabledIds,
-    /** 参与取链的音源定义列表（内置 4 源 + 每个导入脚本各一条）。 */
+    /** 参与取链的音源定义列表（内置 7 源 + 每个导入脚本各一条）。 */
     val sources: List<UrlSourceDef> = BuiltinUrlSources.builtin,
+)
+
+/** 用户在音源管理中编辑的名称与支持平台覆盖（按音源 id 保存）。 */
+internal data class SourceOverride(
+    val name: String? = null,
+    val platforms: List<Platform>? = null,
 )
 
 /** 音乐插件设置（SharedPreferences）。键名带前缀避免与宿主设置冲突。 */
@@ -94,6 +102,23 @@ internal class MusicSettings(context: Context) {
             item
         }
 
+    /** 替换指定导入音源的脚本内容，保留其开关状态与平台选择。 */
+    fun replaceImportedScript(oldId: String, code: String, origin: String, fallbackName: String = ""): ImportedLxScript? =
+        synchronized(importedLock) {
+            val current = importedScripts()
+            val (upserted, item) = ImportedLxScripts.upsert(current, code, origin, fallbackName)
+            val enabled = isSourceEnabled(oldId)
+            val platforms = sourceOverride(oldId)?.platforms
+            val next = if (item.id != oldId) upserted.filterNot { it.id == oldId } else upserted
+            prefs.edit()
+                .putString(KEY_LX_IMPORTED_SCRIPTS, ImportedLxScripts.encode(next))
+                .remove(KEY_SOURCE_PREFIX + oldId)
+                .apply()
+            setSourceEnabled(item.id, enabled)
+            if (platforms != null) setSourceOverride(item.id, null, platforms)
+            item
+        }
+
     /** 移除一个导入脚本，同时清理其开关记录。 */
     fun removeImportedScript(id: String): Boolean = synchronized(importedLock) {
         val current = importedScripts()
@@ -123,8 +148,65 @@ internal class MusicSettings(context: Context) {
         return ids
     }
 
-    fun sourceDefs(): List<UrlSourceDef> =
-        BuiltinUrlSources.builtin + ImportedLxScripts.sourceDefs(importedScripts())
+    fun sourceOverride(sourceId: String): SourceOverride? {
+        val raw = prefs.getString(KEY_SOURCE_OVERRIDES, null) ?: return null
+        val obj = runCatching { JsonParser().parse(raw) }.getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val entry = obj.get(sourceId)?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val name = entry.get("name")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+        val platforms = entry.get("platforms")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.mapNotNull { element -> element.takeIf { it.isJsonPrimitive }?.asString?.let { Platform.of(it) } }
+            ?.distinct()
+            ?.takeIf { it.isNotEmpty() }
+        return if (name == null && platforms == null) null else SourceOverride(name, platforms)
+    }
+
+    fun setSourceOverride(sourceId: String, name: String?, platforms: List<Platform>?) {
+        val raw = prefs.getString(KEY_SOURCE_OVERRIDES, null)
+        val root = runCatching { JsonParser().parse(raw) }.getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: JsonObject()
+        val entry = JsonObject()
+        if (!name.isNullOrBlank()) entry.addProperty("name", name.trim())
+        if (!platforms.isNullOrEmpty()) {
+            val array = com.google.gson.JsonArray()
+            platforms.distinct().forEach { array.add(it.key) }
+            entry.add("platforms", array)
+        }
+        root.add(sourceId, entry)
+        prefs.edit().putString(KEY_SOURCE_OVERRIDES, root.toString()).apply()
+    }
+
+    /** 上移一个音源（按用户自定义顺序调整音源管理与竞速列表顺序）。 */
+    fun moveSourceUp(sourceId: String): Boolean {
+        val ids = orderedSourceDefs().map { it.id }.toMutableList()
+        val index = ids.indexOf(sourceId)
+        if (index <= 0) return false
+        val previous = ids[index - 1]
+        ids[index - 1] = sourceId
+        ids[index] = previous
+        prefs.edit().putString(KEY_SOURCE_ORDER, ids.joinToString(",")).apply()
+        return true
+    }
+
+    /** 按用户顺序、名称与平台覆盖返回最终参与取链的音源定义。 */
+    fun sourceDefs(): List<UrlSourceDef> = orderedSourceDefs().map { def ->
+        val override = sourceOverride(def.id)
+        if (override == null) def else def.copy(
+            name = override.name ?: def.name,
+            platforms = override.platforms ?: def.platforms,
+        )
+    }
+
+    private fun orderedSourceDefs(): List<UrlSourceDef> {
+        val base = BuiltinUrlSources.builtin + ImportedLxScripts.sourceDefs(importedScripts())
+        val order = prefs.getString(KEY_SOURCE_ORDER, null)
+            ?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+        if (order.isEmpty()) return base
+        val byId = base.associateBy { it.id }
+        val out = ArrayList<UrlSourceDef>(base.size)
+        order.forEach { id -> byId[id]?.let { out.add(it) } }
+        base.forEach { if (it.id !in order) out.add(it) }
+        return out
+    }
 
     fun resolverConfig(): ResolverConfig = ResolverConfig(
         hywApi = hywApi,
@@ -170,5 +252,7 @@ internal class MusicSettings(context: Context) {
         private const val KEY_WY_OFFICIAL = "music_wy_official"
         private const val KEY_DIRECT_ENABLED = "music_direct_enabled"
         private const val KEY_SOURCE_PREFIX = "music_source_enabled_"
+        private const val KEY_SOURCE_OVERRIDES = "music_source_overrides"
+        private const val KEY_SOURCE_ORDER = "music_source_order"
     }
 }

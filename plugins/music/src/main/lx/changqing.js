@@ -189,7 +189,6 @@ var _0x6b06 = function() {
 
 var _0x6b08 = function() {
   return // JingPlay: 跳过初始化阶段的公网 IP 查询，避免阻塞
-  if (_cachedClientIp) return
   _0x6a02(_g(97), { method: 'GET', timeout: 3000 }).then(function(body) {
     if (body && body.ip) {
       _cachedClientIp = body.ip

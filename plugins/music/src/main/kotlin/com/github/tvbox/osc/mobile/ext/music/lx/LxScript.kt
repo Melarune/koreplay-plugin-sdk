@@ -18,15 +18,18 @@ internal data class LxScriptMeta(
 internal object LxScript {
     private val META_REGEX = Regex("""^\s*\*?\s*@(name|version|author|description|homepage|link)\s+(.+?)\s*$""")
 
-    /** 解码随插件分发的内置 LX 脚本（GZIP + Base64）；未知来源返回 null。 */
+    /** 解码随插件分发的内置 LX 脚本（GZIP + Base64 分片）；未知来源返回 null。 */
     fun decodeBuiltin(sourceId: String): String? {
         val encoded = when (sourceId) {
+            BuiltinUrlSources.FISH -> BuiltinLxScript.FISH_GZIP_BASE64
             BuiltinUrlSources.CHANGQING -> BuiltinLxScript.CHANGQING_GZIP_BASE64
-            BuiltinUrlSources.YUXI -> BuiltinLxScript.YUXI_GZIP_BASE64
-            BuiltinUrlSources.CX -> BuiltinLxScript.CHENYIN_GZIP_BASE64
+            BuiltinUrlSources.XINGHAI -> BuiltinLxScript.XINGHAI_GZIP_BASE64
+            BuiltinUrlSources.JIEXIANG -> BuiltinLxScript.JIEXIANG_GZIP_BASE64
+            BuiltinUrlSources.DOUBAO -> BuiltinLxScript.DOUBAO_GZIP_BASE64
+            BuiltinUrlSources.QIXIAN -> BuiltinLxScript.QIXIAN_GZIP_BASE64
             else -> return null
         }
-        val raw = Base64.getDecoder().decode(encoded)
+        val raw = Base64.getDecoder().decode(encoded.joinToString(""))
         GZIPInputStream(ByteArrayInputStream(raw)).use { input ->
             return input.readBytes().toString(Charsets.UTF_8)
         }

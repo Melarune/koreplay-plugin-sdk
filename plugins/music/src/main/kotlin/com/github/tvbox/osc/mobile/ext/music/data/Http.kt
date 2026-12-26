@@ -141,9 +141,29 @@ internal object Http {
         shouldCancel: () -> Boolean,
         timeoutSec: Int = 30,
     ): Boolean {
-        val timeout = timeoutSec.coerceIn(5, 120).toLong() * 1000L
         val partial = java.io.File(target.parentFile, target.name + ".part")
         try {
+            val ok = downloadToStream(url, java.io.FileOutputStream(partial), onProgress, shouldCancel, timeoutSec)
+            if (!ok) return false
+            if (!partial.renameTo(target)) return false
+            return true
+        } catch (_: Throwable) {
+            return false
+        } finally {
+            if (partial.exists()) runCatching { partial.delete() }
+        }
+    }
+
+    /** 将音频流直接写入调用方提供的 OutputStream（如 MediaStore 的公开下载流），返回是否下载成功。 */
+    fun downloadToStream(
+        url: String,
+        output: java.io.OutputStream,
+        onProgress: (bytes: Long, total: Long?) -> Unit,
+        shouldCancel: () -> Boolean,
+        timeoutSec: Int = 30,
+    ): Boolean {
+        val timeout = timeoutSec.coerceIn(5, 120).toLong() * 1000L
+        return try {
             val request = Request.Builder().url(url).header("User-Agent", UA).get().build()
             client(timeout, true).newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return false
@@ -154,31 +174,28 @@ internal object Http {
                 var written = 0L
                 var lastReport = 0L
                 body.byteStream().use { input ->
-                    java.io.FileOutputStream(partial).use { output ->
+                    output.use { out ->
                         val chunk = ByteArray(8 * 1024)
                         while (true) {
                             if (shouldCancel()) return false
                             val read = input.read(chunk)
                             if (read <= 0) break
-                            output.write(chunk, 0, read)
+                            out.write(chunk, 0, read)
                             written += read
                             if (written - lastReport >= 64 * 1024L) {
                                 lastReport = written
                                 onProgress(written, total)
                             }
                         }
-                        output.flush()
+                        out.flush()
                     }
                 }
                 if (shouldCancel() || written <= 0L) return false
                 onProgress(written, total)
-                if (!partial.renameTo(target)) return false
-                return true
+                true
             }
         } catch (_: Throwable) {
-            return false
-        } finally {
-            if (partial.exists()) runCatching { partial.delete() }
+            false
         }
     }
 

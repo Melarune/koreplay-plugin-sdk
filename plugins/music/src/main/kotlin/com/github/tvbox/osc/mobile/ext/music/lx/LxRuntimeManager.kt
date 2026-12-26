@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 多音源 LX 运行时生命周期管理：每个 LX 音源（内置 3 个 LX 脚本 + 每个导入脚本）各自持有独立的
+ * 多音源 LX 运行时生命周期管理：每个 LX 音源（内置 6 个 LX 脚本 + 每个导入脚本）各自持有独立的
  * QuickJS 运行时，按需初始化、按音源分别开关；脚本内容变化时自动重建对应运行时。
  */
 internal class LxRuntimeManager(private val settings: MusicSettings) {

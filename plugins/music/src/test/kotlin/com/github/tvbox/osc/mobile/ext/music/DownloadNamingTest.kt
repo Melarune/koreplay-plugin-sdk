@@ -41,4 +41,23 @@ class DownloadNamingTest {
             dir.delete()
         }
     }
+
+    @Test
+    fun uniqueNameAndMimeWorkForPublicDownloadDir() {
+        val song = Song(Platform.QQ, "id", "晴天", "周杰伦")
+        val existing = setOf(
+            "周杰伦 - 晴天 - 高品质_320k.mp3",
+            "周杰伦 - 晴天 - 高品质_320k (2).mp3",
+        )
+        assertEquals(
+            "周杰伦 - 晴天 - 高品质_320k (3).mp3",
+            DownloadNaming.uniqueName(existing, song, Quality.HIGH),
+        )
+        assertEquals(
+            "周杰伦 - 晴天 - 无损_FLAC.flac",
+            DownloadNaming.uniqueName(emptySet(), song, Quality.LOSSLESS),
+        )
+        assertEquals("audio/mpeg", DownloadNaming.mimeType(Quality.STANDARD))
+        assertEquals("audio/flac", DownloadNaming.mimeType(Quality.MASTER))
+    }
 }

@@ -21,14 +21,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,8 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +58,13 @@ import com.github.tvbox.osc.mobile.ext.music.model.Platform
 import com.github.tvbox.osc.mobile.ext.music.model.Quality
 import com.github.tvbox.osc.mobile.ext.music.store.DownloadItem
 import com.github.tvbox.osc.mobile.ext.music.store.DownloadStatus
+
+private val SOURCE_OK = Color(0xFF34C759)
+private val SOURCE_OK_DARK = Color(0xFF30D158)
+private val SOURCE_FAIL = Color(0xFFD70015)
+private val SOURCE_FAIL_DARK = Color(0xFFFF6961)
+private val SOURCE_TESTING = Color(0xFF007AFF)
+private val SOURCE_TESTING_DARK = Color(0xFF64D2FF)
 
 /** 设置页（同时作为设置 → 其他 → 音乐的独立 ExtensionPage）。 */
 @Composable
@@ -64,11 +78,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
     var vkeysApi by remember { mutableStateOf(state.settings.vkeysApi) }
     var cyapiApi by remember { mutableStateOf(state.settings.cyapiApi) }
     var kwMobiApi by remember { mutableStateOf(state.settings.kwMobiApi) }
-    var importUrl by remember { mutableStateOf("") }
     var showAdvanced by remember { mutableStateOf(false) }
-    val scriptFilePicker = rememberLauncherForActivityResult(PickLxScriptFiles) { uris ->
-        if (uris.isNotEmpty()) state.importLxFromUris(context, uris)
-    }
 
     MusicBackdrop(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -135,221 +145,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                     }
                 }
 
-                item {
-                    SettingsGroup("音源管理") {
-                        Text(
-                            "默认启用全部 4 个内置音源，可按需单独关闭；取链时所有已启用音源同时并行竞速，首个返回有效直链的音源立即播放。导入的每个 LX 脚本都会追加为独立音源，可单独开关或移除。",
-                            color = palette.secondary,
-                            fontSize = MusicTokens.Footnote,
-                            lineHeight = 17.sp,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        state.audioSources.forEachIndexed { index, source ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            source.name,
-                                            color = if (source.hasScript) palette.label else palette.tertiary,
-                                            fontSize = MusicTokens.Body,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        MusicTag(source.kindLabel, color = if (source.custom) palette.secondary else null)
-                                    }
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        "${source.platformsLabel} · ${source.detail}",
-                                        color = palette.secondary,
-                                        fontSize = MusicTokens.Tiny,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        source.description,
-                                        color = palette.tertiary,
-                                        fontSize = MusicTokens.Tiny,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    val statusFailed = source.status.startsWith("初始化失败")
-                                    Text(
-                                        source.status,
-                                        color = if (statusFailed) Color(0xFFE5534B) else palette.tertiary,
-                                        fontSize = MusicTokens.Tiny,
-                                        lineHeight = 15.sp,
-                                        maxLines = if (statusFailed) 4 else 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val probe = state.sourceProbes[source.id]
-                                    if (probe != null) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            probe.displayText,
-                                            color = if (probe.ok) palette.accent else Color(0xFFE5534B),
-                                            fontSize = MusicTokens.Tiny,
-                                            lineHeight = 15.sp,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                MusicPillButton(
-                                    text = if (source.id in state.sourceProbing) "检测中…" else "检测",
-                                    onClick = { state.probeSource(source.id) },
-                                    filled = false,
-                                    enabled = source.id !in state.sourceProbing,
-                                    height = 28.dp,
-                                )
-                                if (source.custom) {
-                                    Spacer(Modifier.width(6.dp))
-                                    MusicPillButton(
-                                        text = "移除",
-                                        onClick = { state.removeImportedScript(source.id) },
-                                        filled = false,
-                                        enabled = !state.lxImportBusy,
-                                        height = 28.dp,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                MusicSwitch(
-                                    checked = source.enabled && source.hasScript,
-                                    onCheckedChange = { state.updateSourceEnabled(source.id, it) },
-                                    enabled = source.hasScript,
-                                )
-                            }
-                            if (index != state.audioSources.lastIndex) MusicDivider()
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        MusicDivider()
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("运行状态：${state.lxStatusText.ifBlank { "未检查" }}", color = palette.label, fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(2.dp))
-                                Text("LX 运行时在首次取链时按需加载，关闭音源会立即释放对应运行时。", color = palette.tertiary, fontSize = MusicTokens.Tiny)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            MusicPillButton("重建运行时", onClick = { state.reloadLxNow() }, filled = false, height = 32.dp)
-                        }
-                        if (state.lxErrors.isNotEmpty() || state.lxLogs.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            MusicDivider()
-                            Spacer(Modifier.height(8.dp))
-                            if (state.lxErrors.isNotEmpty()) {
-                                Text(
-                                    "初始化失败详情",
-                                    color = Color(0xFFE5534B),
-                                    fontSize = MusicTokens.Footnote,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(palette.bg)
-                                        .border(0.5.dp, Color(0xFFE5534B).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    state.lxErrors.forEach { error ->
-                                        Text(
-                                            error,
-                                            color = Color(0xFFE5534B),
-                                            fontSize = MusicTokens.Tiny,
-                                            lineHeight = 16.sp,
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                            }
-                            if (state.lxLogs.isNotEmpty()) {
-                                Text(
-                                    "LX 运行日志（最近 ${state.lxLogs.size} 条，可上下滚动查看完整报错）",
-                                    color = palette.secondary,
-                                    fontSize = MusicTokens.Footnote,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 260.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(palette.bg)
-                                        .border(0.5.dp, palette.glassBorder, RoundedCornerShape(10.dp))
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(10.dp),
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        state.lxLogs.forEach { log ->
-                                            Text(
-                                                log,
-                                                color = if (log.startsWith("[error]")) Color(0xFFE5534B) else palette.secondary,
-                                                fontSize = 10.sp,
-                                                lineHeight = 15.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    SettingsGroup("导入 LX 脚本") {
-                        Text(
-                            "支持洛雪音乐（LX）.js 脚本（单个 ≤2MB），可多选文件或按 URL 导入；每个脚本会作为独立音源加入上方音源管理，可单独开关或移除。",
-                            color = palette.secondary,
-                            fontSize = MusicTokens.Footnote,
-                            lineHeight = 17.sp,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "已导入 ${state.importedScripts.size} 个脚本：${if (state.importedScripts.isEmpty()) "暂无" else state.importedScripts.joinToString("、") { it.displayName() }}",
-                            color = palette.label,
-                            fontSize = MusicTokens.Footnote,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            MusicPillButton(
-                                text = if (state.lxImportBusy) "导入中…" else "从文件导入（可多选）",
-                                onClick = { scriptFilePicker.launch(Unit) },
-                                enabled = !state.lxImportBusy,
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        MusicDivider()
-                        Spacer(Modifier.height(12.dp))
-                        MusicLabeledField(
-                            label = "从 URL 导入脚本",
-                            value = importUrl,
-                            onValueChange = { importUrl = it },
-                            placeholder = "https://example.com/lx-music-source.js",
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            MusicPillButton(
-                                text = if (state.lxImportBusy) "导入中…" else "导入并启用",
-                                onClick = { state.importLxFromUrl(importUrl) },
-                                filled = false,
-                                enabled = !state.lxImportBusy,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text("每次导入都会新增一个独立音源", color = palette.tertiary, fontSize = MusicTokens.Tiny)
-                        }
-                    }
-                }
+                item { SourceManagementSection(state, context) }
 
                 item {
                     SettingsGroup("下载管理") {
@@ -364,7 +160,7 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "按当前音质「${state.quality.label}」从已启用音源逐个尝试取链下载；文件保存在应用外部私有目录，可在文件管理器中查看。",
+                            "在歌曲行或播放页点「下载」选择音质后，从已启用音源逐个尝试取链下载；文件写入公共下载目录 /Download/Music，可在文件管理器中直接查看。",
                             color = palette.secondary,
                             fontSize = MusicTokens.Tiny,
                             lineHeight = 16.sp,
@@ -474,6 +270,584 @@ internal fun MusicSettingsPage(state: MusicAppState, onBack: () -> Unit) {
         }
     }
 }
+
+// ---------------------------------------------------------------- 音源管理（参考网页样式）
+
+private enum class ChipTone { IDLE, OK, FAIL, TESTING }
+
+@Composable
+private fun SourceManagementSection(state: MusicAppState, context: Context) {
+    val palette = musicPalette()
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var pendingImport by remember { mutableStateOf<Triple<String, List<Platform>, String?>?>(null) }
+    val scriptFilePicker = rememberLauncherForActivityResult(PickLxScriptFiles) { uris ->
+        if (uris.isNotEmpty()) {
+            val (name, platforms, replaceId) = pendingImport ?: Triple("", emptyList(), null)
+            state.importLxFromUris(
+                context,
+                uris,
+                name = name,
+                platforms = platforms.ifEmpty { null },
+                replaceId = replaceId,
+            )
+        }
+        pendingImport = null
+    }
+
+    MusicCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Text("音源管理", color = palette.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text("可添加多个 · 指定平台 · 支持本地 JS", color = palette.tertiary, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            MusicDivider()
+
+            state.audioSources.forEachIndexed { index, source ->
+                SourceCard(
+                    source = source,
+                    canMoveUp = index > 0,
+                    probing = source.id in state.sourceProbing,
+                    probe = state.sourceProbes[source.id],
+                    onToggle = { state.updateSourceEnabled(source.id, it) },
+                    onProbe = { state.probeSource(source.id) },
+                    onEdit = { editingId = source.id },
+                    onDelete = { state.removeImportedScript(source.id) },
+                    onMoveUp = { state.moveSourceUp(source.id) },
+                )
+                if (index != state.audioSources.lastIndex) MusicDivider()
+            }
+
+            SourceDiagnostics(state)
+            MusicDivider()
+            SourceAddPanel(
+                state = state,
+                onPickLocal = { name, platforms, replaceId ->
+                    pendingImport = Triple(name, platforms, replaceId)
+                    scriptFilePicker.launch(Unit)
+                },
+            )
+        }
+    }
+
+    editingId?.let { id ->
+        val source = state.audioSources.firstOrNull { it.id == id }
+        if (source != null) {
+            SourceEditorSheet(
+                state = state,
+                source = source,
+                onDismiss = { editingId = null },
+                onPickLocal = { name, platforms, replaceId ->
+                    pendingImport = Triple(name, platforms, replaceId)
+                    scriptFilePicker.launch(Unit)
+                },
+                onSaved = { editingId = null },
+            )
+        } else {
+            LaunchedEffect(Unit) { editingId = null }
+        }
+    }
+}
+
+@Composable
+private fun SourceCard(
+    source: AudioSourceUiState,
+    canMoveUp: Boolean,
+    probing: Boolean,
+    probe: com.github.tvbox.osc.mobile.ext.music.resolver.SourceProbeResult?,
+    onToggle: (Boolean) -> Unit,
+    onProbe: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onMoveUp: () -> Unit,
+) {
+    val palette = musicPalette()
+    val dark = palette.dark
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Column(Modifier.weight(0.62f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SourceSwitch(checked = source.enabled && source.hasScript, enabled = source.hasScript, onCheckedChange = onToggle)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    source.name,
+                    color = if (source.enabled && source.hasScript) palette.label else palette.tertiary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                source.platforms.forEach { platform ->
+                    val tone = when {
+                        probing -> ChipTone.TESTING
+                        probe != null && probe.platform == platform -> if (probe.ok) ChipTone.OK else ChipTone.FAIL
+                        else ->ChipTone.IDLE
+                    }
+                    SourceChip(platformShort(platform), tone)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SourceActionButton("编辑", onClick = onEdit)
+                SourceActionButton(if (probing) "测试中" else "测试", primary = true, enabled = !probing, onClick = onProbe)
+                if (source.custom) SourceActionButton("删除", danger = true, onClick = onDelete)
+                if (canMoveUp) SourceActionButton("上移", onClick = onMoveUp)
+            }
+            val failed = source.status.startsWith("初始化失败") || probe != null && !probe.ok
+            if (failed) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    when {
+                        source.status.startsWith("初始化失败") -> source.status
+                        probe != null -> probe.displayText
+                        else -> ""
+                    },
+                    color = if (dark) SOURCE_FAIL_DARK else SOURCE_FAIL,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(0.38f), horizontalAlignment = Alignment.End) {
+            val tone = when {
+                probing -> ChipTone.TESTING
+                probe != null -> if (probe.ok) ChipTone.OK else ChipTone.FAIL
+                else -> ChipTone.IDLE
+            }
+            val text = when {
+                probing -> "测试中…"
+                probe != null -> if (probe.ok) "检测通过" else "检测失败"
+                else -> "未测"
+            }
+            SourceChip(text, tone)
+            Spacer(Modifier.height(4.dp))
+            val statusTone = when {
+                source.status == "运行中" -> ChipTone.OK
+                source.status.startsWith("初始化失败") -> ChipTone.FAIL
+                !source.enabled -> ChipTone.IDLE
+                else -> ChipTone.IDLE
+            }
+            val statusText = when {
+                source.status == "运行中" -> "运行中"
+                source.status.startsWith("初始化失败") -> "初始化失败"
+                !source.enabled -> "已关闭"
+                source.kindLabel == "API 接口" -> "API"
+                else -> "已启用"
+            }
+            SourceChip(statusText, statusTone)
+        }
+    }
+}
+
+@Composable
+private fun SourceSwitch(checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val palette = musicPalette()
+    val dark = palette.dark
+    val active = if (dark) SOURCE_OK_DARK else SOURCE_OK
+    val track = when {
+        !enabled -> palette.fillStrong
+        checked -> active
+        else -> palette.fillStrong
+    }
+    Box(
+        Modifier
+            .size(width = 42.dp, height = 26.dp)
+            .musicClick(enabled = enabled, pressed = 0.96f, onClick = { onCheckedChange(!checked) })
+            .clip(RoundedCornerShape(13.dp))
+            .background(track),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .padding(start = 2.dp)
+                .size(22.dp)
+                .shadow(2.dp, RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(11.dp))
+                .background(if (enabled) Color.White else Color.White.copy(alpha = 0.7f)),
+        )
+    }
+}
+
+@Composable
+private fun SourceChip(text: String, tone: ChipTone) {
+    val palette = musicPalette()
+    val dark = palette.dark
+    val fg: Color
+    val bg: Color
+    when (tone) {
+        ChipTone.OK -> {
+            fg = if (dark) SOURCE_OK_DARK else Color(0xFF1A9E42)
+            bg = fg.copy(alpha = if (dark) 0.22f else 0.16f)
+        }
+        ChipTone.FAIL -> {
+            fg = if (dark) SOURCE_FAIL_DARK else SOURCE_FAIL
+            bg = fg.copy(alpha = if (dark) 0.22f else 0.12f)
+        }
+        ChipTone.TESTING -> {
+            fg = if (dark) SOURCE_TESTING_DARK else SOURCE_TESTING
+            bg = fg.copy(alpha = if (dark) 0.22f else 0.12f)
+        }
+        ChipTone.IDLE -> {
+            fg = palette.secondary
+            bg = palette.fill
+        }
+    }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(text, color = fg, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SourceActionButton(
+    text: String,
+    primary: Boolean = false,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val palette = musicPalette()
+    val bg = when {
+        !enabled -> palette.fill
+        primary -> palette.accent
+        else -> palette.fill
+    }
+    val fg = when {
+        !enabled -> palette.tertiary
+        primary -> palette.onAccent
+        danger -> palette.accent
+        else -> palette.label
+    }
+    Box(
+        Modifier
+            .height(28.dp)
+            .musicClick(enabled = enabled, pressed = 0.95f, onClick = onClick)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SourceDiagnostics(state: MusicAppState) {
+    val palette = musicPalette()
+    var expanded by remember { mutableStateOf(false) }
+    val hasErrors = state.lxErrors.isNotEmpty()
+    LaunchedEffect(hasErrors) { if (hasErrors) expanded = true }
+    Spacer(Modifier.height(8.dp))
+    Row(
+        Modifier.fillMaxWidth().rowClick { expanded = !expanded },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "LX 运行诊断",
+                color = if (hasErrors) Color(0xFFE5534B) else palette.label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "运行状态：${state.lxStatusText.ifBlank { "未检查" }}",
+                color = palette.tertiary,
+                fontSize = MusicTokens.Tiny,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        SourceActionButton("重建运行时", onClick = { state.reloadLxNow() })
+        Spacer(Modifier.width(6.dp))
+        Text(if (expanded) "收起" else "展开", color = palette.accent, fontSize = 12.sp)
+    }
+    if (expanded) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "LX 运行时在首次取链时按需加载，关闭音源会立即释放对应运行时。",
+            color = palette.tertiary,
+            fontSize = MusicTokens.Tiny,
+        )
+        if (state.lxErrors.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text("初始化失败详情", color = Color(0xFFE5534B), fontSize = MusicTokens.Footnote, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.bg)
+                    .border(0.5.dp, Color(0xFFE5534B).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                state.lxErrors.forEach { error ->
+                    Text(error, color = Color(0xFFE5534B), fontSize = MusicTokens.Tiny, lineHeight = 15.sp)
+                }
+            }
+        }
+        if (state.lxLogs.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "LX 运行日志（最近 ${state.lxLogs.size} 条，可上下滚动）",
+                color = palette.secondary,
+                fontSize = MusicTokens.Footnote,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.bg)
+                    .border(0.5.dp, palette.glassBorder, RoundedCornerShape(10.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(10.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.lxLogs.forEach { log ->
+                        Text(
+                            log,
+                            color = if (log.startsWith("[error]")) Color(0xFFE5534B) else palette.secondary,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceAddPanel(
+    state: MusicAppState,
+    onPickLocal: (String, List<Platform>, String?) -> Unit,
+) {
+    val palette = musicPalette()
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var platforms by remember { mutableStateOf(listOf(Platform.QQ)) }
+    Spacer(Modifier.height(14.dp))
+    Text("添加音源", color = palette.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(8.dp))
+    SourceField(name, { name = it }, "名称，如：星河入梦 / 松间听雨 / 我的源")
+    Spacer(Modifier.height(8.dp))
+    Text("对接平台（可多选）", color = palette.secondary, fontSize = 12.sp)
+    Spacer(Modifier.height(4.dp))
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Platform.entries.forEach { platform ->
+            PlatformCheckChip(
+                label = platformShort(platform),
+                checked = platform in platforms,
+                onClick = {
+                    platforms = if (platform in platforms) platforms - platform else platforms + platform
+                },
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    SourceField(url, { url = it }, "JS 在线地址 https://…/xxx.js")
+    Spacer(Modifier.height(6.dp))
+    Text("在线 URL 拉取，或从本地选择 .js 音源文件", color = palette.tertiary, fontSize = 11.sp)
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SourceActionButton(
+            text = if (state.lxImportBusy) "导入中…" else "在线导入",
+            primary = true,
+            enabled = !state.lxImportBusy && url.isNotBlank(),
+            onClick = {
+                state.importLxFromUrl(url, name = name, platforms = platforms)
+                name = ""
+                url = ""
+            },
+        )
+        SourceActionButton(
+            text = "本地文件",
+            enabled = !state.lxImportBusy,
+            onClick = {
+                onPickLocal(name.trim(), platforms, null)
+                name = ""
+                url = ""
+            },
+        )
+    }
+}
+
+@Composable
+private fun SourceField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    maxLines: Int = 1,
+) {
+    val palette = musicPalette()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.fill)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = maxLines == 1,
+            maxLines = maxLines,
+            textStyle = TextStyle(color = palette.label, fontSize = 14.sp),
+            cursorBrush = SolidColor(palette.accent),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) Text(placeholder, color = palette.tertiary, fontSize = 13.sp, maxLines = 1)
+                    inner()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlatformCheckChip(label: String, checked: Boolean, onClick: () -> Unit) {
+    val palette = musicPalette()
+    Row(
+        Modifier
+            .musicClick(pressed = 0.95f, onClick = onClick)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (checked) palette.accentSoft else palette.fill)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(15.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (checked) palette.accent else palette.fillStrong)
+                .border(0.5.dp, if (checked) palette.accent else palette.tertiary, RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(Icons.Rounded.Check, null, tint = palette.onAccent, modifier = Modifier.size(11.dp))
+            }
+        }
+        Spacer(Modifier.width(5.dp))
+        Text(label, color = if (checked) palette.label else palette.secondary, fontSize = 13.sp)
+    }
+}
+
+/** 音源编辑面板：修改名称、对接平台，导入音源还可按 URL / 本地文件替换脚本。 */
+@Composable
+private fun SourceEditorSheet(
+    state: MusicAppState,
+    source: AudioSourceUiState,
+    onDismiss: () -> Unit,
+    onPickLocal: (String, List<Platform>, String?) -> Unit,
+    onSaved: () -> Unit,
+) {
+    val palette = musicPalette()
+    var name by remember(source.id) { mutableStateOf(source.name) }
+    var platforms by remember(source.id) { mutableStateOf(source.platforms) }
+    var replaceUrl by remember(source.id) { mutableStateOf("") }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .musicClick(pressed = 1f, onClick = onDismiss)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        MusicCard(Modifier.fillMaxWidth().musicClick(pressed = 1f, onClick = {})) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("编辑音源", color = palette.label, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("完成", color = palette.accent, fontSize = 14.sp, modifier = Modifier.musicClick(pressed = 0.94f, onClick = onDismiss).padding(4.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                MusicLabeledField("名称", name, { name = it }, source.name)
+                Spacer(Modifier.height(10.dp))
+                Text("对接平台（可多选）", color = palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Platform.entries.forEach { platform ->
+                        PlatformCheckChip(
+                            label = platformShort(platform),
+                            checked = platform in platforms,
+                            onClick = {
+                                platforms = if (platform in platforms) platforms - platform else platforms + platform
+                            },
+                        )
+                    }
+                }
+                if (source.custom) {
+                    Spacer(Modifier.height(12.dp))
+                    MusicDivider()
+                    Spacer(Modifier.height(10.dp))
+                    Text("替换脚本（可选）", color = palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    SourceField(replaceUrl, { replaceUrl = it }, "新 JS 在线地址 https://…/xxx.js")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SourceActionButton(
+                            "按地址更新",
+                            primary = true,
+                            enabled = replaceUrl.isNotBlank() && !state.lxImportBusy,
+                            onClick = {
+                                state.importLxFromUrl(replaceUrl, name = name, platforms = platforms, replaceId = source.id)
+                                onSaved()
+                            },
+                        )
+                        SourceActionButton(
+                            "从本地文件更新",
+                            enabled = !state.lxImportBusy,
+                            onClick = {
+                                onPickLocal(name.trim(), platforms, source.id)
+                                onSaved()
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SourceActionButton(
+                        "保存",
+                        primary = true,
+                        onClick = {
+                            state.updateSourceMeta(source.id, name, platforms)
+                            onSaved()
+                        },
+                    )
+                    SourceActionButton("取消", onClick = onDismiss)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 其它设置组件
 
 /**
  * 自带的「选择一个或多个文件」契约。

@@ -132,6 +132,8 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
         state.showPlayer,
         state.detail,
         state.section,
+        state.sourcePickerVisible,
+        state.downloadPickerSong,
         queueVisible,
         qualityVisible,
         sleepVisible,
@@ -140,6 +142,8 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
         val callback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    state.downloadPickerSong != null -> state.closeDownloadPicker()
+                    state.sourcePickerVisible -> state.closeSourcePicker()
                     state.showPlayer && posterVisible -> posterVisible = false
                     state.showPlayer && qualityVisible -> qualityVisible = false
                     state.showPlayer && sleepVisible -> sleepVisible = false
@@ -167,6 +171,8 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
             qualityVisible = false
             sleepVisible = false
             posterVisible = false
+            state.closeSourcePicker()
+            state.closeDownloadPicker()
         }
     }
     LaunchedEffect(state.player.sleepNotice) {
@@ -240,6 +246,10 @@ internal fun MusicRoot(state: MusicAppState, bottomPadding: Dp, onOpenSettings: 
             if (qualityVisible) QualityPanel(state) { qualityVisible = false }
             if (sleepVisible) SleepPanel(state) { sleepVisible = false }
             if (posterVisible) PosterWall(state) { posterVisible = false }
+        }
+        if (state.sourcePickerVisible) SourcePanel(state) { state.closeSourcePicker() }
+        state.downloadPickerSong?.let { target ->
+            DownloadQualityPanel(state, target) { state.closeDownloadPicker() }
         }
     }
 }
@@ -1077,7 +1087,7 @@ private fun SearchSection(state: MusicAppState, bottomInset: Dp) {
                                 favorite = state.favorites.any { it.stableKey == song.stableKey },
                                 onClick = { state.playSong(song, state.searchSongs) },
                                 onFavorite = { state.toggleFavorite(song) },
-                                onDownload = { state.downloadSong(song) },
+                                onDownload = { state.openDownloadPicker(song) },
                                 downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                             )
                         }
@@ -1238,7 +1248,7 @@ private fun LibrarySection(state: MusicAppState, onOpenSettings: () -> Unit, bot
                         favorite = true,
                         onClick = { state.playSong(song, state.favorites) },
                         onFavorite = { state.toggleFavorite(song) },
-                        onDownload = { state.downloadSong(song) },
+                        onDownload = { state.openDownloadPicker(song) },
                         downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                     )
                 }
@@ -1291,7 +1301,7 @@ private fun LibrarySection(state: MusicAppState, onOpenSettings: () -> Unit, bot
                         favorite = state.favorites.any { it.stableKey == song.stableKey },
                         onClick = { state.playSong(song, history) },
                         onFavorite = { state.toggleFavorite(song) },
-                        onDownload = { state.downloadSong(song) },
+                        onDownload = { state.openDownloadPicker(song) },
                         downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                     )
                 }
@@ -1762,7 +1772,7 @@ private fun DetailOverlay(state: MusicAppState) {
                             favorite = state.favorites.any { it.stableKey == song.stableKey },
                             onClick = { state.playDetailFrom(index) },
                             onFavorite = { state.toggleFavorite(song) },
-                            onDownload = { state.downloadSong(song) },
+                            onDownload = { state.openDownloadPicker(song) },
                             downloadState = state.downloads.firstOrNull { it.song.stableKey == song.stableKey }?.status,
                             modifier = Modifier.padding(horizontal = 14.dp),
                         )
@@ -2038,17 +2048,17 @@ private fun PlayerOverlay(
                         onClick = onOpenPoster,
                     )
                     PlayerToolButton(
-                        icon = Icons.Rounded.Refresh,
+                        icon = Icons.Rounded.SwapHoriz,
                         label = "换源",
-                        tint = palette.secondary,
+                        tint = if (player.preferredSourceId != null) palette.accent else palette.secondary,
                         modifier = Modifier.weight(1f),
-                    ) { player.reloadCurrent() }
+                    ) { state.openSourcePicker() }
                     PlayerToolButton(
                         icon = if (downloadStatus == DownloadStatus.DONE) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
                         label = if (downloadStatus == DownloadStatus.DONE) "已下载" else "下载",
                         tint = if (downloadStatus == DownloadStatus.DONE) Color(0xFF4CAF50) else palette.secondary,
                         modifier = Modifier.weight(1f),
-                    ) { state.downloadSong(song) }
+                    ) { state.openDownloadPicker(song) }
                 }
             }
         }
@@ -2275,6 +2285,161 @@ private fun PlayerSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
                 .rowClick { }
                 .padding(vertical = 8.dp),
             content = content,
+        )
+    }
+}
+
+/** 播放页「换源」面板：手动指定单个音源，或恢复自动多源并行竞速。 */
+@Composable
+private fun SourcePanel(state: MusicAppState, onDismiss: () -> Unit) {
+    val palette = musicPalette()
+    val song = state.player.currentSong
+    val selected = state.player.preferredSourceId
+    val candidates = state.audioSources.filter { source ->
+        source.enabled && source.hasScript && (song == null || source.platforms.contains(song.platform))
+    }
+    PlayerSheet(onDismiss) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("选择音源", color = palette.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("指定后仅用该音源取链；自动模式为多源并行竞速", color = palette.tertiary, fontSize = 11.sp)
+            }
+            Text(
+                "完成",
+                color = palette.accent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.musicClick(pressed = 0.94f, onClick = onDismiss).padding(6.dp),
+            )
+        }
+        MusicDivider(Modifier.padding(horizontal = 18.dp))
+        LazyColumn(
+            Modifier.fillMaxWidth().heightIn(max = 400.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            item {
+                SourceChoiceRow(
+                    title = "自动（多源竞速）",
+                    subtitle = "所有已启用音源同时取链，首个有效直链立即播放",
+                    active = selected == null,
+                    tag = "",
+                ) { state.selectSource(null) }
+            }
+            items(candidates.size) { index ->
+                val source = candidates[index]
+                SourceChoiceRow(
+                    title = source.name,
+                    subtitle = "${source.platformsLabel} · ${source.kindLabel}",
+                    active = selected == source.id,
+                    tag = if (state.player.resolvedProvider == source.name) "当前" else "",
+                ) { state.selectSource(source.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceChoiceRow(
+    title: String,
+    subtitle: String,
+    active: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val palette = musicPalette()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .rowClick(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    color = if (active) palette.accent else palette.label,
+                    fontSize = 16.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+                if (tag.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    MusicTag(tag)
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = palette.tertiary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (active) {
+            Icon(Icons.Rounded.Check, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** 下载按钮的音质选择面板。 */
+@Composable
+private fun DownloadQualityPanel(state: MusicAppState, song: Song, onDismiss: () -> Unit) {
+    val palette = musicPalette()
+    PlayerSheet(onDismiss) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("下载音质", color = palette.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${song.name} - ${song.artistLine()}".take(46),
+                    color = palette.tertiary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                "取消",
+                color = palette.accent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.musicClick(pressed = 0.94f, onClick = onDismiss).padding(6.dp),
+            )
+        }
+        MusicDivider(Modifier.padding(horizontal = 18.dp))
+        Quality.entries.forEach { value ->
+            val selected = state.quality == value
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .rowClick {
+                        state.downloadSong(song, value)
+                        onDismiss()
+                    }
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        value.label,
+                        color = if (selected) palette.accent else palette.label,
+                        fontSize = 16.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(qualityDescription(value), color = palette.tertiary, fontSize = 11.sp)
+                }
+                if (selected) {
+                    Icon(Icons.Rounded.Check, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        Text(
+            "文件保存到公共下载目录 /Download/Music，可在文件管理器中直接查看。",
+            color = palette.tertiary,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
         )
     }
 }

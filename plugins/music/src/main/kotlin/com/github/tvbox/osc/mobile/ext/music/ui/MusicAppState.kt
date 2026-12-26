@@ -96,6 +96,7 @@ internal data class AudioSourceUiState(
     val name: String,
     val kindLabel: String,
     val platformsLabel: String,
+    val platforms: List<Platform>,
     val description: String,
     val detail: String,
     val enabled: Boolean,
@@ -233,6 +234,12 @@ internal class MusicAppState(context: Context) {
         private set
     /** 下载任务列表（按时间倒序，含进行中与已完成）。 */
     var downloads by mutableStateOf<List<DownloadItem>>(emptyList())
+        private set
+    /** 播放页「换源」面板显示状态。 */
+    var sourcePickerVisible by mutableStateOf(false)
+        private set
+    /** 播放页 / 歌曲行「下载」按钮选中的歌曲，非空时弹出音质选择面板。 */
+    var downloadPickerSong by mutableStateOf<Song?>(null)
         private set
 
     init {
@@ -682,6 +689,7 @@ internal class MusicAppState(context: Context) {
                 name = def.name,
                 kindLabel = def.kind.label,
                 platformsLabel = def.platformsLabel(),
+                platforms = def.platforms,
                 description = def.description,
                 detail = detail,
                 enabled = switchOn,
@@ -775,10 +783,37 @@ internal class MusicAppState(context: Context) {
         }
     }
 
-    /** 按当前音质下载一首歌；取链与下载均在后台进行，进度与结果在设置页「下载管理」展示。 */
-    fun downloadSong(song: Song) {
-        downloader.download(song, quality)
-        message = "开始下载「${song.name}」（${quality.label}）"
+    /** 打开播放页「换源」面板。 */
+    fun openSourcePicker() {
+        refreshSettings()
+        sourcePickerVisible = true
+    }
+
+    fun closeSourcePicker() {
+        sourcePickerVisible = false
+    }
+
+    /** 手动指定当前播放音源；sourceId 为 null 时恢复多源并行竞速。 */
+    fun selectSource(sourceId: String?) {
+        sourcePickerVisible = false
+        player.reloadCurrent(sourceId)
+        message = if (sourceId == null) "已切回自动多源竞速" else "已切换音源「${sourceName(sourceId)}」"
+    }
+
+    /** 打开「下载音质选择」面板。 */
+    fun openDownloadPicker(song: Song) {
+        downloadPickerSong = song
+    }
+
+    fun closeDownloadPicker() {
+        downloadPickerSong = null
+    }
+
+    /** 按指定音质下载一首歌；取链与下载均在后台进行，进度与结果在设置页「下载管理」展示。 */
+    fun downloadSong(song: Song, selectedQuality: Quality = quality) {
+        downloader.download(song, selectedQuality)
+        downloadPickerSong = null
+        message = "开始下载「${song.name}」（${selectedQuality.label}）"
     }
 
     fun cancelDownload(key: String) {
@@ -817,7 +852,13 @@ internal class MusicAppState(context: Context) {
     }
 
     /** 从系统文件选择器选中的脚本文件导入（支持一次选择多个文件，每个脚本成为独立音源）。 */
-    fun importLxFromUris(context: Context, uris: List<Uri>) {
+    fun importLxFromUris(
+        context: Context,
+        uris: List<Uri>,
+        name: String = "",
+        platforms: List<Platform>? = null,
+        replaceId: String? = null,
+    ) {
         if (uris.isEmpty() || lxImportBusy) return
         lxImportBusy = true
         scope.launch {
@@ -847,12 +888,24 @@ internal class MusicAppState(context: Context) {
                 lxImportBusy = false
                 val imported = ArrayList<ImportedLxScript>()
                 prepared.forEach { (code, origin, baseName) ->
-                    importLxScriptInternal(code, origin, baseName)?.let { imported.add(it) }
+                    val effectiveName = if (prepared.size == 1 && name.isNotBlank()) name.trim() else baseName
+                    val item = if (replaceId != null && prepared.size == 1) {
+                        replaceImportedScriptCode(replaceId, code, origin, effectiveName)
+                    } else {
+                        importLxScriptInternal(code, origin, effectiveName)
+                    }
+                    if (item != null) {
+                        if (prepared.size == 1 && platforms != null) {
+                            settings.setSourceOverride(item.id, effectiveName.ifBlank { null }, platforms)
+                        }
+                        imported.add(item)
+                    }
                 }
                 refreshSettings()
                 message = when {
                     imported.isNotEmpty() && errors.isEmpty() ->
-                        if (imported.size == 1) "已导入音源「${imported[0].displayName()}」"
+                        if (replaceId != null) "已更新音源「${imported[0].displayName()}」"
+                        else if (imported.size == 1) "已导入音源「${imported[0].displayName()}」"
                         else "已导入 ${imported.size} 个音源：${imported.joinToString("、") { it.name }}"
                     imported.isNotEmpty() -> "已导入 ${imported.size} 个音源，${errors.size} 个失败：${errors.first()}"
                     errors.isNotEmpty() -> "导入失败：${errors.first()}"
@@ -885,7 +938,12 @@ internal class MusicAppState(context: Context) {
         message = "已移除音源「$name」"
     }
 
-    fun importLxFromUrl(url: String) {
+    fun importLxFromUrl(
+        url: String,
+        name: String = "",
+        platforms: List<Platform>? = null,
+        replaceId: String? = null,
+    ) {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) {
             message = "请输入脚本地址"
@@ -905,15 +963,64 @@ internal class MusicAppState(context: Context) {
                     if (error != null) {
                         message = "导入失败：$error"
                     } else {
-                        val item = importLxScriptInternal(cleaned, host, baseName)
+                        val effectiveName = name.trim().ifBlank { baseName }
+                        val item = if (replaceId != null) {
+                            replaceImportedScriptCode(replaceId, cleaned, host, effectiveName)
+                        } else {
+                            importLxScriptInternal(cleaned, host, effectiveName)
+                        }
+                        if (item != null && platforms != null) {
+                            settings.setSourceOverride(item.id, effectiveName.ifBlank { null }, platforms)
+                        }
                         refreshSettings()
-                        message = if (item != null) "已导入音源「${item.displayName()}」" else "导入失败"
+                        message = when {
+                            item == null -> "导入失败"
+                            replaceId != null -> "已更新音源「${item.displayName()}」"
+                            else -> "已导入音源「${item.displayName()}」"
+                        }
                     }
                 }.onFailure { error ->
                     message = "导入失败：${error.message ?: "网络异常"}"
                 }
             }
         }
+    }
+
+    /** 编辑音源名称与对接平台（对内置与导入音源均生效）。 */
+    fun updateSourceMeta(sourceId: String, name: String, platforms: List<Platform>) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            message = "名称不能为空"
+            return
+        }
+        if (platforms.isEmpty()) {
+            message = "请至少选择一个对接平台"
+            return
+        }
+        settings.setSourceOverride(sourceId, cleanName, platforms)
+        refreshSettings()
+        message = "已更新音源「$cleanName」"
+    }
+
+    /** 上移一个音源（音源管理列表顺序）。 */
+    fun moveSourceUp(sourceId: String) {
+        if (settings.moveSourceUp(sourceId)) {
+            refreshSettings()
+            message = "已上移音源「${sourceName(sourceId)}」"
+        }
+    }
+
+    /** 替换导入音源的脚本代码并重建其 LX 运行时。 */
+    private fun replaceImportedScriptCode(sourceId: String, code: String, origin: String, fallbackName: String): ImportedLxScript? {
+        val item = settings.replaceImportedScript(sourceId, code, origin, fallbackName) ?: return null
+        lxManager.close(sourceId)
+        lxManager.close(item.id)
+        settings.setSourceEnabled(item.id, true)
+        scope.launch {
+            runCatching { lxManager.runtimeFor(item.id) }
+            main.post { runCatching { refreshSettings() } }
+        }
+        return item
     }
 
     fun resetResolverDefaults() {

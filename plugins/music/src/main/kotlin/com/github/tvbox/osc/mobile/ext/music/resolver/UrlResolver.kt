@@ -30,7 +30,7 @@ internal fun interface LxUrlFetcher {
  * 多源并行竞速取链（与参考网页一致）：所有已启用且支持当前平台的音源同时发起请求，
  * 首个拿到有效直链的结果立即返回，其余请求在后台自行结束，不再阻塞播放。
  *
- * 音源包括可开关的内置 4 源（松间听雨 / 淡月疏星 / 雾隐青山 / 星河入梦）与每个导入的自定义 LX 脚本，
+ * 音源包括可开关的内置 7 源（鱼声浮波 / 松间听雨 / 淡月疏星 / 星海听涛 / 杰岸听风 / 溯川听雪 / 栖弦晚风）与每个导入的自定义 LX 脚本，
  * 外加默认关闭的直连兜底（HYW、vkeys、收集聚合、酷我 mobi、网易官方、咪咕官方，可在高级取链配置开启）。
  * 全部失败时抛出「暂无可用音源」。
  */
@@ -86,9 +86,14 @@ internal class UrlResolver(
      * 打开一个候选结果流：各音源并行取链，谁先完成就先产出一条结果（成功直链或失败原因）。
      * 播放器可以按到达顺序逐个尝试，首个直链不可用时继续用后面的候选，不必等全部音源结束。
      */
-    fun openCandidates(song: Song, quality: Quality, scope: CoroutineScope): ResolveSession {
+    fun openCandidates(song: Song, quality: Quality, scope: CoroutineScope, sourceId: String? = null): ResolveSession {
         val channel = Channel<ResolveOutcome>(Channel.UNLIMITED)
-        val providers = providersFor(song.platform, configProvider())
+        val config = configProvider()
+        val providers = if (sourceId != null) {
+            listOfNotNull(sourceProvider(sourceId, song.platform, config))
+        } else {
+            providersFor(song.platform, config)
+        }
         val job = scope.launch {
             try {
                 if (providers.isEmpty()) {
@@ -124,7 +129,7 @@ internal class UrlResolver(
     private fun providersFor(platform: Platform, config: ResolverConfig): List<AudioProvider> {
         val list = mutableListOf<AudioProvider>()
 
-        // 1. 可开关音源：内置 4 源 + 每个导入脚本，同时参与竞速
+        // 1. 可开关音源：内置 7 源 + 每个导入脚本，同时参与竞速
         config.sources.forEach { def ->
             if (def.id !in config.enabledSources) return@forEach
             if (!def.supports(platform)) return@forEach

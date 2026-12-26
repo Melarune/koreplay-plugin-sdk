@@ -59,11 +59,11 @@ internal class MusicRepository(
     suspend fun resolve(song: Song): ResolvedAudio = resolver.resolve(song, settings.quality)
 
     /** 打开多源并行取链的候选流，供播放器与下载器逐个尝试（首个地址不可用时自动换下一个）。 */
-    fun openCandidates(song: Song, scope: CoroutineScope): ResolveSession =
-        openCandidates(song, settings.quality, scope)
+    fun openCandidates(song: Song, scope: CoroutineScope, sourceId: String? = null): ResolveSession =
+        openCandidates(song, settings.quality, scope, sourceId)
 
-    fun openCandidates(song: Song, quality: Quality, scope: CoroutineScope): ResolveSession =
-        resolver.openCandidates(song, quality, scope)
+    fun openCandidates(song: Song, quality: Quality, scope: CoroutineScope, sourceId: String? = null): ResolveSession =
+        resolver.openCandidates(song, quality, scope, sourceId)
 
     /** 设置页单独检测某个音源是否有效（不影响当前播放与既有配置）。 */
     suspend fun probeSource(sourceId: String, currentSong: Song?): SourceProbeResult {

@@ -7,13 +7,21 @@ dependencies {
 }
 
 // 内置 LX 音源脚本随插件 DEX 一起分发，以 GZIP + Base64 常量嵌入生成的 Java 类，运行期解码。
-// - changqing.js：淡月疏星（Hei Music 聚合源，去掉上报与公网 IP 查询的副本）
-// - yuxi.js：雾隐青山（星海音乐源）
-// - chenyin.js：星河入梦（屿溪 · 沉音）
+// 对应 am-4u2.pages.dev 的 7 个内置音源（6 个 LX 脚本 + 1 个 API 接口）：
+// - fish.js：鱼声浮波（fish_music 1.9.0）
+// - changqing.js：淡月疏星（Hei Music 聚合源，关闭统计上报与公网 IP 查询）
+// - xinghai.js：星海听涛（星海音乐源 v3.2.23）
+// - jiexiang.js：杰岸听风（杰翔聚合音源）
+// - doubao.js：溯川听雪（豆包定制聚合音源）
+// - qixian.js：栖弦晚风（栖弦 Dev）
+// 单个 Java 字符串字面量上限 65535 字节，因此按 30KB 分片生成 String[]，运行期拼接。
 def lxSources = [
-    changqing: layout.projectDirectory.file('src/main/lx/changqing.js'),
-    yuxi     : layout.projectDirectory.file('src/main/lx/yuxi.js'),
-    chenyin  : layout.projectDirectory.file('src/main/lx/chenyin.js'),
+    fish      : layout.projectDirectory.file('src/main/lx/fish.js'),
+    changqing : layout.projectDirectory.file('src/main/lx/changqing.js'),
+    xinghai   : layout.projectDirectory.file('src/main/lx/xinghai.js'),
+    jiexiang  : layout.projectDirectory.file('src/main/lx/jiexiang.js'),
+    doubao    : layout.projectDirectory.file('src/main/lx/doubao.js'),
+    qixian    : layout.projectDirectory.file('src/main/lx/qixian.js'),
 ]
 def lxGenerated = layout.buildDirectory.dir('generated/source/lx')
 def generateBuiltinLx = tasks.register('generateBuiltinLxScript') {
@@ -25,11 +33,21 @@ def generateBuiltinLx = tasks.register('generateBuiltinLxScript') {
             new java.util.zip.GZIPOutputStream(compressed).withCloseable { it.write(file.bytes) }
             return compressed.toByteArray().encodeBase64().toString()
         }
+        def chunk = { String text, int size ->
+            def parts = []
+            int offset = 0
+            while (offset < text.length()) {
+                int end = Math.min(offset + size, text.length())
+                parts.add(text.substring(offset, end))
+                offset = end
+            }
+            return '        ' + parts.collect { groovy.json.JsonOutput.toJson(it) }.join(',\n        ')
+        }
         def output = lxGenerated.get().file('com/github/tvbox/osc/mobile/ext/music/lx/BuiltinLxScript.java').asFile
         output.parentFile.mkdirs()
         def fields = lxSources.collect { name, provider ->
             def key = name.toUpperCase() + '_GZIP_BASE64'
-            "    static final String ${key} = ${groovy.json.JsonOutput.toJson(encode(provider.asFile))};"
+            "    static final String[] ${key} = new String[] {\n${chunk(encode(provider.asFile), 30000)}\n    };"
         }.join('\n')
         output.setText("""package com.github.tvbox.osc.mobile.ext.music.lx;
 final class BuiltinLxScript {

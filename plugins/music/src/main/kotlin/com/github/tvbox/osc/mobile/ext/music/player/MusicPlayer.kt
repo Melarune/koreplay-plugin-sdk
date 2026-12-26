@@ -90,6 +90,9 @@ internal class MusicPlayer(
         private set
     var resolvedQuality by mutableStateOf("")
         private set
+    /** 用户手动指定的音源；null 表示自动多源竞速。 */
+    var preferredSourceId by mutableStateOf<String?>(null)
+        private set
     var positionMs by mutableStateOf(0L)
         private set
     var durationMs by mutableStateOf(0L)
@@ -271,8 +274,9 @@ internal class MusicPlayer(
         if (currentSong != null && index in queue.indices) loadAndPlay(index)
     }
 
-    /** 当前曲目重新取链（例如切换音质后）。 */
-    fun reloadCurrent() {
+    /** 当前曲目重新取链；sourceId 非空时只使用该音源取链，null 时恢复多源并行竞速。 */
+    fun reloadCurrent(sourceId: String? = null) {
+        preferredSourceId = sourceId
         if (index in queue.indices) loadAndPlay(index)
     }
 
@@ -414,7 +418,7 @@ internal class MusicPlayer(
      * 这样即使并行竞速里最快的音源返回了坏地址，也不会一直卡在缓冲。
      */
     private fun startResolution(song: Song, token: Int) {
-        val session = repository.openCandidates(song, scope)
+        val session = repository.openCandidates(song, scope, preferredSourceId)
         candidateSession = session
         val deadline = Runnable {
             if (released || token != loadToken) return@Runnable

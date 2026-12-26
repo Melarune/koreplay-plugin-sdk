@@ -15,13 +15,21 @@ class LxScriptTest {
     @Test
     fun decodesBuiltinScriptsFromGeneratedResources() {
         val all = LxScript.decodeAllBuiltins()
-        assertEquals(4, BuiltinUrlSources.defaultEnabledIds.size)
-        assertEquals(3, all.size)
+        assertEquals(7, BuiltinUrlSources.defaultEnabledIds.size)
+        assertEquals(6, all.size)
         all.keys.forEach { id ->
             assertTrue(BuiltinUrlSources.builtinIds.contains(id))
             assertNotNull(LxScript.decodeBuiltin(id))
         }
         assertNull(LxScript.decodeBuiltin("unknown"))
+        assertEquals(
+            listOf("鱼声浮波", "松间听雨", "淡月疏星", "星海听涛", "杰岸听风", "溯川听雪", "栖弦晚风"),
+            BuiltinUrlSources.builtin.map { it.name },
+        )
+
+        val fish = LxScript.decodeBuiltin(BuiltinUrlSources.FISH)!!
+        assertTrue(fish.length > 100_000)
+        assertTrue(fish.contains("globalThis['lx']"))
 
         val changqing = LxScript.decodeBuiltin(BuiltinUrlSources.CHANGQING)!!
         assertTrue(changqing.length > 10_000)
@@ -31,13 +39,21 @@ class LxScriptTest {
         assertTrue(changqing.contains("var PANEL_REPORT_URL = ''"))
         assertTrue(changqing.contains("JingPlay: 跳过初始化阶段的公网 IP 查询"))
 
-        val yuxi = LxScript.decodeBuiltin(BuiltinUrlSources.YUXI)!!
-        assertTrue(yuxi.contains("星海音乐源"))
-        assertTrue(yuxi.contains("globalThis.lx"))
+        val xinghai = LxScript.decodeBuiltin(BuiltinUrlSources.XINGHAI)!!
+        assertTrue(xinghai.contains("星海音乐源"))
+        assertTrue(xinghai.contains("globalThis.lx"))
 
-        val chenyin = LxScript.decodeBuiltin(BuiltinUrlSources.CX)!!
-        assertTrue(chenyin.contains("屿溪 · 沉音"))
-        assertTrue(chenyin.contains("globalThis['lx']"))
+        val jiexiang = LxScript.decodeBuiltin(BuiltinUrlSources.JIEXIANG)!!
+        assertTrue(jiexiang.contains("杰翔聚合音源"))
+        assertTrue(jiexiang.contains("globalThis.lx"))
+
+        val doubao = LxScript.decodeBuiltin(BuiltinUrlSources.DOUBAO)!!
+        assertTrue(doubao.contains("豆包定制"))
+        assertTrue(doubao.contains("globalThis.lx"))
+
+        val qixian = LxScript.decodeBuiltin(BuiltinUrlSources.QIXIAN)!!
+        assertTrue(qixian.contains("栖弦Dev"))
+        assertTrue(qixian.contains("globalThis.lx"))
     }
 
     @Test
@@ -63,21 +79,27 @@ class LxScriptTest {
 
     @Test
     fun builtinMetaMatchesHtmlSources() {
+        val fish = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.FISH)!!)
+        assertEquals("fish_music", fish.name)
+        assertTrue(fish.version.startsWith("1."))
+
         val changqing = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.CHANGQING)!!)
         assertTrue(changqing.name.contains("Hei Music"))
         assertTrue(changqing.version.startsWith("v"))
 
-        val yuxi = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.YUXI)!!)
-        assertEquals("星海音乐源", yuxi.name)
-        assertTrue(yuxi.version.startsWith("v"))
+        val xinghai = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.XINGHAI)!!)
+        assertEquals("星海音乐源", xinghai.name.trim())
+        assertTrue(xinghai.version.startsWith("v"))
 
-        // 沉音脚本会校验 currentScriptInfo.homepage 必须与头部 @homepage 完全一致
-        val chenyin = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.CX)!!)
-        assertEquals("屿溪 · 沉音", chenyin.name)
-        assertEquals(
-            "交流群https://qm.qq.com/q/FDrwb37XqM更新地址https://gitee.com/Myn_1/Mao_Yuna/raw/MYN_update/lx-music/YuXi.js",
-            chenyin.homepage,
-        )
+        val jiexiang = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.JIEXIANG)!!)
+        assertEquals("杰翔聚合音源", jiexiang.name)
+        assertTrue(jiexiang.version.isNotBlank())
+
+        val doubao = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.DOUBAO)!!)
+        assertTrue(doubao.name.contains("豆包定制"))
+
+        val qixian = LxScript.parseMeta(LxScript.decodeBuiltin(BuiltinUrlSources.QIXIAN)!!)
+        assertTrue(qixian.name.contains("栖弦Dev"))
     }
 
     @Test

@@ -198,9 +198,12 @@ class ResolverTest {
         val importedA = UrlSourceDef("imported-a", "自定义脚本", UrlSourceKind.LX, "导入自 a.js", builtin = false)
         val importedB = UrlSourceDef("imported-b", "第二个脚本", UrlSourceKind.LX, "导入自 b.js", builtin = false)
         val fetchers = mapOf<String, LxUrlFetcher>(
+            BuiltinUrlSources.FISH to LxUrlFetcher { _, _, _ -> null },
             BuiltinUrlSources.CHANGQING to LxUrlFetcher { _, _, _ -> null },
-            BuiltinUrlSources.YUXI to LxUrlFetcher { _, _, _ -> null },
-            BuiltinUrlSources.CX to LxUrlFetcher { _, _, _ -> null },
+            BuiltinUrlSources.XINGHAI to LxUrlFetcher { _, _, _ -> null },
+            BuiltinUrlSources.JIEXIANG to LxUrlFetcher { _, _, _ -> null },
+            BuiltinUrlSources.DOUBAO to LxUrlFetcher { _, _, _ -> null },
+            BuiltinUrlSources.QIXIAN to LxUrlFetcher { _, _, _ -> null },
             importedA.id to LxUrlFetcher { _, _, _ -> null },
             importedB.id to LxUrlFetcher { _, _, _ -> null },
         )
@@ -214,24 +217,32 @@ class ResolverTest {
 
         val qq = resolver.providerNames(Platform.QQ, allOn)
         assertEquals(
-            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "第二个脚本", "HYW公益", "vkeys", "收集聚合"),
+            listOf("鱼声浮波", "松间听雨", "淡月疏星", "星海听涛", "杰岸听风", "溯川听雪", "栖弦晚风", "自定义脚本", "第二个脚本", "HYW公益", "vkeys", "收集聚合"),
             qq,
         )
         assertEquals(
-            listOf("松间听雨", "淡月疏星", "雾隐青山", "星河入梦", "自定义脚本", "第二个脚本", "咪咕官方"),
+            listOf("鱼声浮波", "松间听雨", "淡月疏星", "星海听涛", "杰岸听风", "溯川听雪", "栖弦晚风", "自定义脚本", "第二个脚本", "咪咕官方"),
             resolver.providerNames(Platform.MIGU, allOn),
+        )
+        assertEquals(
+            listOf("鱼声浮波", "松间听雨", "淡月疏星", "星海听涛", "杰岸听风", "自定义脚本", "第二个脚本"),
+            resolver.providerNames(Platform.NETEASE, ResolverConfig(
+                enabledSources = allOn.enabledSources,
+                sources = sources,
+                directEnabled = false,
+            )),
         )
 
         // 仅关闭部分音源后，其余音源（含另外的导入脚本）仍参与竞速
         val partial = ResolverConfig(
-            enabledSources = setOf(BuiltinUrlSources.CHANGQING, BuiltinUrlSources.YUXI, importedB.id),
+            enabledSources = setOf(BuiltinUrlSources.CHANGQING, BuiltinUrlSources.XINGHAI, importedB.id),
             sources = sources,
             directEnabled = true,
         )
         val partialQq = resolver.providerNames(Platform.QQ, partial)
-        assertEquals(listOf("淡月疏星", "雾隐青山", "第二个脚本", "HYW公益", "vkeys", "收集聚合"), partialQq)
+        assertEquals(listOf("淡月疏星", "星海听涛", "第二个脚本", "HYW公益", "vkeys", "收集聚合"), partialQq)
         assertFalse(partialQq.contains("松间听雨"))
-        assertFalse(partialQq.contains("星河入梦"))
+        assertFalse(partialQq.contains("鱼声浮波"))
         assertFalse(partialQq.contains("自定义脚本"))
         assertFalse(resolver.providerNames(Platform.NETEASE, partial).contains("松间听雨"))
     }
